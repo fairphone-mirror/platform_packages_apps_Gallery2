@@ -16,36 +16,74 @@
 
 package com.android.gallery3d.filtershow.category;
 
+import android.content.res.Configuration;
+import android.content.Context;
+import android.content.DialogInterface;
+import android.os.AsyncTask;
 import android.os.Bundle;
 import androidx.fragment.app.Fragment;
 import androidx.fragment.app.FragmentTransaction;
+import android.text.TextUtils;
 import android.view.LayoutInflater;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.ImageButton;
 import android.widget.LinearLayout;
+import android.widget.Toast;
 
-import com.android.gallery3d.R;
+import org.codeaurora.gallery.R;
+import org.json.JSONObject;
+
+import com.android.gallery3d.common.ApiHelper;
 import com.android.gallery3d.filtershow.FilterShowActivity;
+import com.android.gallery3d.filtershow.editors.EditorPanel;
+import com.android.gallery3d.filtershow.filters.FiltersManager;
+import com.android.gallery3d.filtershow.filters.HazeBusterActs;
+import com.android.gallery3d.filtershow.filters.SeeStraightActs;
+import com.android.gallery3d.filtershow.filters.SimpleMakeupImageFilter;
+import com.android.gallery3d.filtershow.filters.TrueScannerActs;
 import com.android.gallery3d.filtershow.imageshow.MasterImage;
 import com.android.gallery3d.filtershow.state.StatePanel;
+import com.android.gallery3d.filtershow.tools.DualCameraEffect;
+import com.android.gallery3d.filtershow.tools.TruePortraitNativeEngine;
+import com.android.gallery3d.filtershow.ui.DoNotShowAgainDialog;
+import com.android.gallery3d.util.GalleryUtils;
 
-public class MainPanel extends Fragment {
+import java.net.HttpURLConnection;
+import java.net.URL;
+
+public class MainPanel extends Fragment implements BottomPanel.BottomPanelDelegate {
 
     private static final String LOGTAG = "MainPanel";
 
     private LinearLayout mMainView;
+    private View mBottomPanelView;
     private ImageButton looksButton;
     private ImageButton bordersButton;
     private ImageButton geometryButton;
     private ImageButton filtersButton;
+    private ImageButton dualCamButton;
+    private ImageButton makeupButton;
+    private ImageButton trueScannerButton;
+    private ImageButton hazeBusterButton;
+    private ImageButton seeStraightButton;
+    private ImageButton truePortraitButton;
+    private ImageButton waterMarkButton;
 
     public static final String FRAGMENT_TAG = "MainPanel";
+    public static final String EDITOR_TAG = "coming-from-editor-panel";
     public static final int LOOKS = 0;
     public static final int BORDERS = 1;
     public static final int GEOMETRY = 2;
     public static final int FILTERS = 3;
-    public static final int VERSIONS = 4;
+    public static final int MAKEUP = 4;
+    public static final int DUALCAM = 5;
+    public static final int VERSIONS = 6;
+    public static final int TRUESCANNER = 7;
+    public static final int HAZEBUSTER = 8;
+    public static final int SEESTRAIGHT = 9;
+    public static final int TRUEPORTRAIT = 10;
+    public static final int WATERMARK = 11;
 
     private int mCurrentSelected = -1;
     private int mPreviousToggleVersions = -1;
@@ -72,6 +110,42 @@ public class MainPanel extends Fragment {
                 filtersButton.setSelected(value);
                 break;
             }
+            case MAKEUP: {
+                if(makeupButton != null) {
+                    makeupButton.setSelected(value);
+                }
+                break;
+            }
+            case DUALCAM: {
+                dualCamButton.setSelected(value);
+                break;
+            }
+            case TRUEPORTRAIT: {
+                truePortraitButton.setSelected(value);
+                break;
+            }
+            case TRUESCANNER: {
+                if (trueScannerButton != null) {
+                    trueScannerButton.setSelected(value);
+                }
+                break;
+            }
+            case HAZEBUSTER: {
+                if (hazeBusterButton != null) {
+                    hazeBusterButton.setSelected(value);
+                }
+                break;
+            }
+            case SEESTRAIGHT: {
+                if (seeStraightButton != null) {
+                    seeStraightButton.setSelected(value);
+                }
+                break;
+            }
+            case WATERMARK: {
+                waterMarkButton.setSelected(value);
+                break;
+            }
         }
     }
 
@@ -88,16 +162,87 @@ public class MainPanel extends Fragment {
 
     @Override
     public View onCreateView(LayoutInflater inflater, ViewGroup container,
-                             Bundle savedInstanceState) {
-
+            Bundle savedInstanceState) {
         mMainView = (LinearLayout) inflater.inflate(
                 R.layout.filtershow_main_panel, null, false);
 
-        looksButton = (ImageButton) mMainView.findViewById(R.id.fxButton);
-        bordersButton = (ImageButton) mMainView.findViewById(R.id.borderButton);
-        geometryButton = (ImageButton) mMainView.findViewById(R.id.geometryButton);
-        filtersButton = (ImageButton) mMainView.findViewById(R.id.colorsButton);
+        getBottomPanelView(inflater);
+        initBottomPanel();
 
+        FilterShowActivity activity = (FilterShowActivity) getActivity();
+        showPanel(activity.getCurrentPanel());
+        return mMainView;
+    }
+
+    private void initBottomPanel() {
+        BottomPanel panel = new BottomPanel();
+        panel.setBottomPanelDelegate(this);
+        setActionFragment(panel, BottomPanel.FRAGMENT_TAG);
+    }
+
+    @Override
+    public View getBottomPanelView(LayoutInflater inflater) {
+        if (mBottomPanelView != null) {
+            return mBottomPanelView;
+        }
+
+        LinearLayout bottomPanel = (LinearLayout) inflater.inflate(
+                R.layout.filtershow_bottom_panel, null, false);
+
+        looksButton = (ImageButton) bottomPanel.findViewById(R.id.fxButton);
+        bordersButton = (ImageButton) bottomPanel.findViewById(R.id.borderButton);
+        geometryButton = (ImageButton) bottomPanel.findViewById(R.id.geometryButton);
+        filtersButton = (ImageButton) bottomPanel.findViewById(R.id.colorsButton);
+        dualCamButton = (ImageButton) bottomPanel.findViewById(R.id.dualCamButton);
+
+        if (SimpleMakeupImageFilter.HAS_TS_MAKEUP) {
+            makeupButton = (ImageButton) bottomPanel.findViewById(R.id.makeupButton);
+            makeupButton.setVisibility(View.VISIBLE);
+        }
+
+        if (makeupButton != null) {
+            makeupButton.setOnClickListener(new View.OnClickListener() {
+                @Override
+                public void onClick(View v) {
+                    showPanel(MAKEUP);
+                }
+            });
+        }
+        trueScannerButton = (ImageButton) bottomPanel.findViewById(R.id.trueScannerButton);
+        if (!TrueScannerActs.isTrueScannerEnabled()) {
+            trueScannerButton.setVisibility(View.GONE);
+        }
+
+        hazeBusterButton = (ImageButton) bottomPanel.findViewById(R.id.hazeBusterButton);
+        if (!HazeBusterActs.isHazeBusterEnabled()) {
+            hazeBusterButton.setVisibility(View.GONE);
+        }
+
+        seeStraightButton = (ImageButton) bottomPanel.findViewById(R.id.seeStraightButton);
+        if (!SeeStraightActs.isSeeStraightEnabled()) {
+            seeStraightButton.setVisibility(View.GONE);
+        }
+
+        truePortraitButton = (ImageButton) bottomPanel.findViewById(R.id.truePortraitButton);
+        if(!TruePortraitNativeEngine.getInstance().isLibLoaded()) {
+            truePortraitButton.setVisibility(View.GONE);
+        }
+
+        waterMarkButton = (ImageButton) bottomPanel.findViewById(R.id.waterMarkButton);
+
+        waterMarkButton.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View view) {
+                if (MasterImage.getImage().getHistory().getItem(1) == null) {
+                    waterMarkButton.setVisibility(View.VISIBLE);
+                    showPanel(WATERMARK);
+                } else {
+                    Toast.makeText(getActivity(), "Watermark only support single edit",
+                            Toast.LENGTH_SHORT).show();
+                    waterMarkButton.setVisibility(View.GONE);
+                }
+            }
+        });
         looksButton.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
@@ -122,11 +267,85 @@ public class MainPanel extends Fragment {
                 showPanel(FILTERS);
             }
         });
+        dualCamButton.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                Context context = getActivity();
+                boolean skipIntro = GalleryUtils.getBooleanPref(context,
+                        context.getString(R.string.pref_dualcam_intro_show_key), false);
+                if (skipIntro) {
+                    showPanel(DUALCAM);
+                } else {
+                    DoNotShowAgainDialog dialog = new DoNotShowAgainDialog(
+                            R.string.dual_camera_effects, R.string.dual_camera_effects_intro,
+                            R.string.pref_dualcam_intro_show_key);
+                    dialog.setOnDismissListener(new DialogInterface.OnDismissListener() {
+                        @Override
+                        public void onDismiss(DialogInterface dialog) {
+                            showPanel(DUALCAM);
+                        }
+                    });
+                    dialog.show(getFragmentManager(), "dualcam_intro");
+                }
+            }
+        });
 
-        FilterShowActivity activity = (FilterShowActivity) getActivity();
-        showImageStatePanel(activity.isShowingImageStatePanel());
-        showPanel(activity.getCurrentPanel());
-        return mMainView;
+        truePortraitButton.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(final View v) {
+                Context context = getActivity();
+                boolean skipIntro = GalleryUtils.getBooleanPref(context,
+                        context.getString(R.string.pref_trueportrait_intro_show_key), false);
+                final boolean facesDetected = TruePortraitNativeEngine.getInstance().facesDetected();
+                if(skipIntro && facesDetected) {
+                    showPanel(TRUEPORTRAIT);
+                } else if(!skipIntro) {
+                    DoNotShowAgainDialog dialog = new DoNotShowAgainDialog(
+                            R.string.trueportrait, R.string.trueportrait_intro,
+                            R.string.pref_trueportrait_intro_show_key);
+                    dialog.setOnDismissListener(new DialogInterface.OnDismissListener() {
+                        @Override
+                        public void onDismiss(DialogInterface dialog) {
+                            if(facesDetected) {
+                                showPanel(TRUEPORTRAIT);
+                            } else {
+                                v.setEnabled(false);
+                                TruePortraitNativeEngine.getInstance().showNoFaceDetectedDialog(getFragmentManager());
+                            }
+                        }
+                    });
+                    dialog.show(getFragmentManager(), "trueportrait_intro");
+                } else {
+                    v.setEnabled(false);
+                    TruePortraitNativeEngine.getInstance().showNoFaceDetectedDialog(getFragmentManager());
+                }
+            }
+        });
+
+        trueScannerButton.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+
+                showPanel(TRUESCANNER);
+            }
+        });
+
+        hazeBusterButton.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                showPanel(HAZEBUSTER);
+            }
+        });
+
+        seeStraightButton.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                showPanel(SEESTRAIGHT);
+            }
+        });
+
+        mBottomPanelView = bottomPanel;
+        return bottomPanel;
     }
 
     private boolean isRightAnimation(int newPos) {
@@ -136,13 +355,35 @@ public class MainPanel extends Fragment {
         return true;
     }
 
-    private void setCategoryFragment(CategoryPanel category, boolean fromRight) {
+    private void setActionFragment(Fragment actionFragment, String tag) {
         FragmentTransaction transaction = getChildFragmentManager().beginTransaction();
+        transaction.replace(R.id.bottom_panel_container, actionFragment, tag);
+        transaction.commitAllowingStateLoss();
+    }
+
+    public boolean hasEditorPanel() {
+        Fragment fragment = getChildFragmentManager().findFragmentByTag(EditorPanel.FRAGMENT_TAG);
+        return (fragment != null);
+    }
+
+    public void setEditorPanelFragment(Fragment editorFragment) {
+        setActionFragment(editorFragment, EditorPanel.FRAGMENT_TAG);
+    }
+
+    public void removeEditorPanelFragment() {
+        // use bottom panel replace editor panel.
+        initBottomPanel();
+    }
+
+    private void setCategoryFragment(Fragment category, boolean fromRight) {
+        FragmentTransaction transaction = getChildFragmentManager().beginTransaction();
+        FilterShowActivity activity = (FilterShowActivity) getActivity();
         if (fromRight) {
             transaction.setCustomAnimations(R.anim.slide_in_right, R.anim.slide_out_right);
         } else {
             transaction.setCustomAnimations(R.anim.slide_in_left, R.anim.slide_out_left);
         }
+        activity.setActionBar();
         transaction.replace(R.id.category_panel_container, category, CategoryPanel.FRAGMENT_TAG);
         transaction.commitAllowingStateLoss();
     }
@@ -173,6 +414,19 @@ public class MainPanel extends Fragment {
         selection(mCurrentSelected, true);
     }
 
+    public void loadCategoryMakeupPanel() {
+        if (makeupButton == null) {
+            return;
+        }
+        boolean fromRight = isRightAnimation(MAKEUP);
+        selection(mCurrentSelected, false);
+        CategoryPanel categoryPanel = new CategoryPanel();
+        categoryPanel.setAdapter(MAKEUP);
+        setCategoryFragment(categoryPanel, fromRight);
+        mCurrentSelected = MAKEUP;
+        selection(mCurrentSelected, true);
+    }
+
     public void loadCategoryGeometryPanel() {
         if (mCurrentSelected == GEOMETRY) {
             return;
@@ -182,11 +436,58 @@ public class MainPanel extends Fragment {
         }
         boolean fromRight = isRightAnimation(GEOMETRY);
         selection(mCurrentSelected, false);
-        CategoryPanel categoryPanel = new CategoryPanel();
-        categoryPanel.setAdapter(GEOMETRY);
+        GeometryPanel categoryPanel = new GeometryPanel();
         setCategoryFragment(categoryPanel, fromRight);
         mCurrentSelected = GEOMETRY;
         selection(mCurrentSelected, true);
+    }
+
+    public void loadCategoryTrueScannerPanel() {
+        final FilterShowActivity activity = (FilterShowActivity) getActivity();
+        CategoryAdapter adapter = activity.getCategoryTrueScannerAdapter();
+        if (adapter.getCount() == 1) {
+            activity.showRepresentation(adapter.getItem(0).getRepresentation());
+        } else {
+            boolean fromRight = isRightAnimation(TRUESCANNER);
+            selection(mCurrentSelected, false);
+            CategoryPanel categoryPanel = new CategoryPanel();
+            categoryPanel.setAdapter(TRUESCANNER);
+            setCategoryFragment(categoryPanel, fromRight);
+            mCurrentSelected = TRUESCANNER;
+            selection(mCurrentSelected, true);
+        }
+    }
+
+    public void loadCategoryHazeBusterPanel() {
+        final FilterShowActivity activity = (FilterShowActivity) getActivity();
+        CategoryAdapter adapter = activity.getCategoryHazeBusterAdapter();
+        if (adapter.getCount() == 1) {
+            activity.showRepresentation(adapter.getItem(0).getRepresentation());
+        } else {
+            boolean fromRight = isRightAnimation(HAZEBUSTER);
+            selection(mCurrentSelected, false);
+            CategoryPanel categoryPanel = new CategoryPanel();
+            categoryPanel.setAdapter(HAZEBUSTER);
+            setCategoryFragment(categoryPanel, fromRight);
+            mCurrentSelected = HAZEBUSTER;
+            selection(mCurrentSelected, true);
+        }
+    }
+
+    public void loadCategorySeeStraightPanel() {
+        final FilterShowActivity activity = (FilterShowActivity) getActivity();
+        CategoryAdapter adapter = activity.getCategorySeeStraightAdapter();
+        if (adapter.getCount() == 1) {
+            activity.showRepresentation(adapter.getItem(0).getRepresentation());
+        } else {
+            boolean fromRight = isRightAnimation(SEESTRAIGHT);
+            selection(mCurrentSelected, false);
+            CategoryPanel categoryPanel = new CategoryPanel();
+            categoryPanel.setAdapter(SEESTRAIGHT);
+            setCategoryFragment(categoryPanel, fromRight);
+            mCurrentSelected = SEESTRAIGHT;
+            selection(mCurrentSelected, true);
+        }
     }
 
     public void loadCategoryFiltersPanel() {
@@ -217,7 +518,125 @@ public class MainPanel extends Fragment {
         selection(mCurrentSelected, true);
     }
 
+    public void loadCategoryDualCamPanel() {
+        if (mCurrentSelected == DUALCAM) {
+            return;
+        }
+        boolean fromRight = isRightAnimation(DUALCAM);
+        selection(mCurrentSelected, false);
+        CategoryPanel categoryPanel = new CategoryPanel();
+        categoryPanel.setAdapter(DUALCAM);
+        setCategoryFragment(categoryPanel, fromRight);
+        mCurrentSelected = DUALCAM;
+        selection(mCurrentSelected, true);
+    }
+
+    public void loadCategoryTruePortraitPanel() {
+        if (mCurrentSelected == TRUEPORTRAIT) {
+            return;
+        }
+        boolean fromRight = isRightAnimation(TRUEPORTRAIT);
+        selection(mCurrentSelected, false);
+        CategoryPanel categoryPanel = new CategoryPanel();
+        categoryPanel.setAdapter(TRUEPORTRAIT);
+        setCategoryFragment(categoryPanel, fromRight);
+        mCurrentSelected = TRUEPORTRAIT;
+        selection(mCurrentSelected, true);
+    }
+
+    public void loadWaterMarkPanel() {
+        if (mCurrentSelected == WATERMARK) {
+            return;
+        }
+        boolean fromRight = isRightAnimation(WATERMARK);
+        selection(mCurrentSelected, false);
+        CategoryPanel categoryPanel = new CategoryPanel();
+        categoryPanel.setAdapter(WATERMARK);
+        setCategoryFragment(categoryPanel, fromRight);
+        mCurrentSelected = WATERMARK;
+        selection(mCurrentSelected, true);
+        final FilterShowActivity activity = (FilterShowActivity) getActivity();
+//        String url = "http://api.map.baidu.com/location/ip?ak=PR0TaSQODfSbVr7hkcNF4NkAYEixoxSy&coor=bd09ll";
+        String url = "";
+        new AsyncTask<String, Void, String>() {
+            @Override
+            protected String doInBackground(String... strings) {
+                HttpURLConnection connection = null;
+                String location = "";
+                try {
+                    URL url = new URL(strings[0]);
+                    connection = (HttpURLConnection) url.openConnection();
+                    connection.setRequestMethod("GET");
+                    connection.setRequestProperty("Charset", "UTF-8");
+                    connection.connect();
+                    if (connection.getResponseCode() == 200) {
+                        String result = WaterMarkView.convertStream2String(connection.getInputStream());
+                        JSONObject resultJson = new JSONObject(result);
+                        location = resultJson.getJSONObject("content").getString("address");
+                        if (!TextUtils.isEmpty(location)) {
+                            getWeather(activity, location);
+                        }
+                    }
+                } catch (Exception e) {
+                    e.printStackTrace();
+                } finally {
+                    if (connection != null) {
+                        connection.disconnect();
+                    }
+                }
+                return location;
+            }
+
+            @Override
+            protected void onPostExecute(String s) {
+                activity.setLocation(s);
+            }
+        }.execute(url);
+    }
+
+    private void getWeather(final FilterShowActivity activity, String city) {
+//        String url = "http://api.map.baidu.com/telematics/v3/weather?location="
+//                + city + "&output=json&ak=PR0TaSQODfSbVr7hkcNF4NkAYEixoxSy";
+        String url = "";
+        new AsyncTask<String, Void, String>() {
+            @Override
+            protected String doInBackground(String... strings) {
+                HttpURLConnection connection = null;
+                String temperature = "";
+                try {
+                    URL url = new URL(strings[0]);
+                    connection = (HttpURLConnection) url.openConnection();
+                    connection.setRequestMethod("GET");
+                    connection.setRequestProperty("Charset", "UTF-8");
+                    connection.connect();
+                    if (connection.getResponseCode() == 200) {
+                        String result = WaterMarkView.convertStream2String(connection.getInputStream());
+                        JSONObject resultJson = new JSONObject(result);
+                        String weather = resultJson.getJSONArray("results").getJSONObject(0).getJSONArray("weather_data").getJSONObject(0).getString("date");
+                        temperature = weather.substring(weather.indexOf(":")+1, weather.indexOf(")"));
+                    }
+                } catch (Exception e) {
+                    e.printStackTrace();
+                } finally {
+                    if (connection != null) {
+                        connection.disconnect();
+                    }
+                }
+                return temperature;
+            }
+
+            @Override
+            protected void onPostExecute(String s) {
+                activity.setTemperature(s);
+            }
+        }.execute(url);
+    }
+
     public void showPanel(int currentPanel) {
+        FilterShowActivity activity = (FilterShowActivity) getActivity();
+        if (null == activity) {
+            return;
+        }
         switch (currentPanel) {
             case LOOKS: {
                 loadCategoryLookPanel(false);
@@ -235,10 +654,43 @@ public class MainPanel extends Fragment {
                 loadCategoryFiltersPanel();
                 break;
             }
+            case DUALCAM: {
+                loadCategoryDualCamPanel();
+                break;
+            }
+            case TRUESCANNER: {
+                loadCategoryTrueScannerPanel();
+                break;
+            }
+            case HAZEBUSTER: {
+                loadCategoryHazeBusterPanel();
+                break;
+            }
+            case SEESTRAIGHT: {
+                loadCategorySeeStraightPanel();
+                break;
+            }
             case VERSIONS: {
                 loadCategoryVersionsPanel();
                 break;
             }
+            case MAKEUP: {
+                loadCategoryMakeupPanel();
+                break;
+            }
+            case TRUEPORTRAIT: {
+                loadCategoryTruePortraitPanel();
+                break;
+            }
+            case WATERMARK: {
+                loadWaterMarkPanel();
+                break;
+            }
+        }
+        if (currentPanel > 0) {
+            activity.adjustCompareButton(true);
+        } else {
+            activity.adjustCompareButton(false);
         }
     }
 
@@ -294,5 +746,17 @@ public class MainPanel extends Fragment {
         mCurrentSelected = -1;
         showPanel(currentPanel);
         transaction.commit();
+    }
+
+    public void showDualCameraButton(boolean visible) {
+        if (dualCamButton != null) {
+            dualCamButton.setVisibility(visible ? View.VISIBLE : View.GONE);
+        }
+    }
+
+    public void showWatermarkButton(boolean visible) {
+        if (waterMarkButton != null) {
+            waterMarkButton.setVisibility(visible ? View.VISIBLE : View.GONE);
+        }
     }
 }

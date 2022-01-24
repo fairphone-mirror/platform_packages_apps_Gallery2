@@ -22,8 +22,9 @@ import android.view.ViewGroup;
 import android.widget.ArrayAdapter;
 import android.widget.ListView;
 
-import com.android.gallery3d.R;
+import org.codeaurora.gallery.R;
 import com.android.gallery3d.filtershow.FilterShowActivity;
+import com.android.gallery3d.filtershow.filters.FilterPresetRepresentation;
 import com.android.gallery3d.filtershow.filters.FilterRepresentation;
 import com.android.gallery3d.filtershow.filters.FilterTinyPlanetRepresentation;
 import com.android.gallery3d.filtershow.pipeline.ImagePreset;
@@ -31,6 +32,7 @@ import com.android.gallery3d.filtershow.pipeline.ImagePreset;
 public class CategoryAdapter extends ArrayAdapter<Action> {
 
     private static final String LOGTAG = "CategoryAdapter";
+    private static final int UNKNOWN_INDEX = -1;
     private int mItemHeight;
     private View mContainer;
     private int mItemWidth = ListView.LayoutParams.MATCH_PARENT;
@@ -79,9 +81,31 @@ public class CategoryAdapter extends ArrayAdapter<Action> {
             mSelectedPosition = 0;
             mAddButtonText = getContext().getString(R.string.filtershow_add_button_looks);
         }
+        //        if (category == MainPanel.MAKEUP) {
+        //            mSelectedPosition = 0;
+        //        }
         if (category == MainPanel.BORDERS) {
             mSelectedPosition = 0;
         }
+        if (category == MainPanel.DUALCAM) {
+            mSelectedPosition = 0;
+        }
+        if (category == MainPanel.TRUEPORTRAIT) {
+            mSelectedPosition = 0;
+        }
+
+        if (category == MainPanel.TRUESCANNER) {
+            mSelectedPosition = 0;
+        }
+
+        if (category == MainPanel.HAZEBUSTER) {
+            mSelectedPosition = 0;
+        }
+
+        if (category == MainPanel.SEESTRAIGHT) {
+            mSelectedPosition = 0;
+        }
+
         if (category == MainPanel.VERSIONS) {
             mAddButtonText = getContext().getString(R.string.filtershow_add_button_versions);
         }
@@ -117,16 +141,40 @@ public class CategoryAdapter extends ArrayAdapter<Action> {
     }
 
     public void setSelected(View v) {
+        setSelected((Integer) v.getTag());
+    }
+
+    public int getPositionOfPresentation(FilterRepresentation rep) {
+        int pos = -1;
+        for (int i = 0; i < getCount(); i++) {
+            FilterRepresentation itemRep = getItem(i).getRepresentation();
+            if (itemRep == null) {
+                continue;
+            }
+            if (rep.getName().equalsIgnoreCase(
+                    itemRep.getName())) {
+                pos = i;
+                break;
+            }
+        }
+        return pos;
+    }
+
+    public void setSelected(int pos) {
         int old = mSelectedPosition;
-        mSelectedPosition = (Integer) v.getTag();
         if (old != -1) {
             invalidateView(old);
         }
+        mSelectedPosition = pos;
         invalidateView(mSelectedPosition);
     }
 
     public boolean isSelected(View v) {
         return (Integer) v.getTag() == mSelectedPosition;
+    }
+
+    public int getCurrentSelection() {
+        return mSelectedPosition;
     }
 
     private void invalidateView(int position) {
@@ -184,7 +232,11 @@ public class CategoryAdapter extends ArrayAdapter<Action> {
         super.remove(action);
         FilterShowActivity activity = (FilterShowActivity) getContext();
         if (mCategory == MainPanel.LOOKS) {
-            activity.removeLook(action);
+            if ((FilterPresetRepresentation)action.getRepresentation() != null ){
+                activity.removePreset(action);
+            } else {
+                activity.removeLook(action);
+            }
         } else if (mCategory == MainPanel.VERSIONS) {
             activity.removeVersion(action);
         }
@@ -204,12 +256,28 @@ public class CategoryAdapter extends ArrayAdapter<Action> {
             int pos = preset.getPositionForType(FilterRepresentation.TYPE_FX);
             if (pos != -1) {
                 rep = preset.getFilterRepresentation(pos);
+            } else {
+                pos = preset.getPositionForType(FilterRepresentation.TYPE_PRESETFILTER);
+                if (pos != -1)
+                    rep = preset.getFilterRepresentation(pos);
             }
         } else if (mCategory == MainPanel.BORDERS) {
             int pos = preset.getPositionForType(FilterRepresentation.TYPE_BORDER);
             if (pos != -1) {
                 rep = preset.getFilterRepresentation(pos);
             }
+        } else if (mCategory == MainPanel.DUALCAM) {
+            int pos = preset.getPositionForType(FilterRepresentation.TYPE_DUALCAM);
+            if (pos != -1) {
+                rep = preset.getFilterRepresentation(pos);
+            }
+        } else if (mCategory == MainPanel.TRUEPORTRAIT) {
+            int pos = preset.getPositionForType(FilterRepresentation.TYPE_TRUEPORTRAIT);
+            if (pos != -1) {
+                rep = preset.getFilterRepresentation(pos);
+            }
+        } else if (mCategory == MainPanel.FILTERS || mCategory == MainPanel.MAKEUP) {
+            selected = UNKNOWN_INDEX;
         }
         if (rep != null) {
             for (int i = 0; i < getCount(); i++) {

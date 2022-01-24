@@ -28,7 +28,7 @@ import android.widget.FrameLayout;
 import android.widget.LinearLayout;
 import android.widget.SeekBar;
 
-import com.android.gallery3d.R;
+import org.codeaurora.gallery.R;
 import com.android.gallery3d.filtershow.controller.ActionSlider;
 import com.android.gallery3d.filtershow.controller.BasicSlider;
 import com.android.gallery3d.filtershow.controller.ColorChooser;
@@ -79,7 +79,7 @@ public class ParametricEditor extends Editor {
         landscapeMap.put(ParameterColor.sParameterType, ColorChooser.class);
 
         portraitMap.put(ParameterInteger.sParameterType, BasicSlider.class);
-        landscapeMap.put(ParameterInteger.sParameterType, TitledSlider.class);
+        landscapeMap.put(ParameterInteger.sParameterType, BasicSlider.class);
         portraitMap.put(ParameterActionAndInt.sParameterType, ActionSlider.class);
         landscapeMap.put(ParameterActionAndInt.sParameterType, ActionSlider.class);
         portraitMap.put(ParameterStyles.sParameterType, StyleChooser.class);
@@ -115,12 +115,12 @@ public class ParametricEditor extends Editor {
         if (mShowParameter == SHOW_VALUE_INT & useCompact(context)) {
            if (getLocalRepresentation() instanceof FilterBasicRepresentation) {
             FilterBasicRepresentation interval = (FilterBasicRepresentation) getLocalRepresentation();
-                apply += " " + effectName.toUpperCase() + " " + interval.getStateRepresentation();
+                apply += " " + effectName + " " + interval.getStateRepresentation();
            } else {
-                apply += " " + effectName.toUpperCase() + " " + parameterValue;
+                apply += " " + effectName + " " + parameterValue;
            }
         } else {
-            apply += " " + effectName.toUpperCase();
+            apply += " " + effectName;
         }
         return apply;
     }
@@ -135,7 +135,8 @@ public class ParametricEditor extends Editor {
     public void reflectCurrentFilter() {
         super.reflectCurrentFilter();
         if (getLocalRepresentation() != null
-                && getLocalRepresentation() instanceof FilterBasicRepresentation) {
+                && getLocalRepresentation() instanceof FilterBasicRepresentation
+                && mControl != null) {
             FilterBasicRepresentation interval = (FilterBasicRepresentation) getLocalRepresentation();
             mControl.setPrameter(interval);
         }
@@ -164,19 +165,17 @@ public class ParametricEditor extends Editor {
     }
 
     @Override
-    public void setUtilityPanelUI(View actionButton, View editControl) {
-        mActionButton = actionButton;
+    public void setEditPanelUI(View editControl) {
         mEditControl = editControl;
         FilterRepresentation rep = getLocalRepresentation();
         Parameter param = getParameterToEdit(rep);
         if (param != null) {
             control(param, editControl);
         } else {
-            mSeekBar = new SeekBar(editControl.getContext());
-            LayoutParams lp = new LinearLayout.LayoutParams(
-                    LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT);
-            mSeekBar.setLayoutParams(lp);
-            ((LinearLayout) editControl).addView(mSeekBar);
+            mSeekBar = (SeekBar) editControl.findViewById(R.id.primarySeekBar);
+            if (mSeekBar != null && showsSeekBar()) {
+                mSeekBar.setVisibility(View.VISIBLE);
+            }
             mSeekBar.setOnSeekBarChangeListener(this);
         }
     }

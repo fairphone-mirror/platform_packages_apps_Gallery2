@@ -17,6 +17,7 @@
 package com.android.gallery3d.filtershow.pipeline;
 
 import android.app.Notification;
+import android.app.NotificationChannel;
 import android.app.NotificationManager;
 import android.app.Service;
 import android.content.Context;
@@ -26,9 +27,12 @@ import android.graphics.Bitmap;
 import android.graphics.Rect;
 import android.net.Uri;
 import android.os.Binder;
+import android.os.Build;
+import android.os.Bundle;
 import android.os.IBinder;
 import android.util.Log;
-import com.android.gallery3d.R;
+
+import org.codeaurora.gallery.R;
 import com.android.gallery3d.filtershow.FilterShowActivity;
 import com.android.gallery3d.filtershow.filters.FiltersManager;
 import com.android.gallery3d.filtershow.filters.ImageFilter;
@@ -53,6 +57,11 @@ public class ProcessingService extends Service {
     private static final String FLATTEN = "flatten";
     private static final String SIZE_FACTOR = "sizeFactor";
     private static final String EXIT = "exit";
+    private static final String REQUEST_ID = "request_id";
+
+    public static final String SAVE_IMAGE_COMPLETE_ACTION = "save_image_complete_action";
+    public static final String KEY_URL = "key_url";
+    public static final String KEY_REQUEST_ID = "request_id";
 
     private ProcessingTaskController mProcessingTaskController;
     private ImageSavingTask mImageSavingTask;
@@ -62,14 +71,7 @@ public class ProcessingService extends Service {
     private RenderingRequestTask mRenderingRequestTask;
 
     private final IBinder mBinder = new LocalBinder();
-    private FilterShowActivity mFiltershowActivity;
 
-    private boolean mSaving = false;
-    private boolean mNeedsAlive = false;
-
-    public void setFiltershowActivity(FilterShowActivity filtershowActivity) {
-        mFiltershowActivity = filtershowActivity;
-    }
 
     public void setOriginalBitmap(Bitmap originalBitmap) {
         if (mUpdatePreviewTask == null) {
@@ -142,7 +144,7 @@ public class ProcessingService extends Service {
 
     public static Intent getSaveIntent(Context context, ImagePreset preset, File destination,
             Uri selectedImageUri, Uri sourceImageUri, boolean doFlatten, int quality,
-            float sizeFactor, boolean needsExit) {
+            float sizeFactor, boolean needsExit, long requestId) {
         Intent processIntent = new Intent(context, ProcessingService.class);
         processIntent.putExtra(ProcessingService.SOURCE_URI,
                 sourceImageUri.toString());
@@ -157,6 +159,7 @@ public class ProcessingService extends Service {
                 preset.getJsonString(ImagePreset.JASON_SAVED));
         processIntent.putExtra(ProcessingService.SAVING, true);
         processIntent.putExtra(ProcessingService.EXIT, needsExit);
+        processIntent.putExtra(ProcessingService.REQUEST_ID, requestId);
         if (doFlatten) {
             processIntent.putExtra(ProcessingService.FLATTEN, true);
         }
@@ -182,13 +185,13 @@ public class ProcessingService extends Service {
 
     @Override
     public void onDestroy() {
-        tearDownPipeline();
         mProcessingTaskController.quit();
+        tearDownPipeline();
+        MasterImage.setMaster(null);
     }
 
     @Override
     public int onStartCommand(Intent intent, int flags, int startId) {
-        mNeedsAlive = true;
         if (intent != null && intent.getBooleanExtra(SAVING, false)) {
             // we save using an intent to keep the service around after the
             // activity has been destroyed.
@@ -200,6 +203,7 @@ public class ProcessingService extends Service {
             float sizeFactor = intent.getFloatExtra(SIZE_FACTOR, 1);
             boolean flatten = intent.getBooleanExtra(FLATTEN, false);
             boolean exit = intent.getBooleanExtra(EXIT, false);
+            long requestId = intent.getLongExtra(REQUEST_ID, -1);
             Uri sourceUri = Uri.parse(source);
             Uri selectedUri = null;
             if (selected != null) {
@@ -211,11 +215,9 @@ public class ProcessingService extends Service {
             }
             ImagePreset preset = new ImagePreset();
             preset.readJsonFromString(presetJson);
-            mNeedsAlive = false;
-            mSaving = true;
             handleSaveRequest(sourceUri, selectedUri, destinationFile, preset,
                     MasterImage.getImage().getHighresImage(),
-                    flatten, quality, sizeFactor, exit);
+                    flatten, quality, sizeFactor, exit, requestId);
         }
         return START_REDELIVER_INTENT;
     }
@@ -225,24 +227,36 @@ public class ProcessingService extends Service {
         return mBinder;
     }
 
-    public void onStart() {
-        mNeedsAlive = true;
-        if (!mSaving && mFiltershowActivity != null) {
-            mFiltershowActivity.updateUIAfterServiceStarted();
+
+    //a lot of FilterShowActivity 's running instances bind to this service(only one instance)
+    //use broadcast result to notify FilterShowActivity 's instances to update UI
+    private void broadcastState(String action, Bundle bundle) {
+        Intent intent = new Intent();
+        intent.setAction(action);
+        if (bundle != null) {
+            intent.putExtras(bundle);
         }
+        sendBroadcast(intent);
     }
 
     public void handleSaveRequest(Uri sourceUri, Uri selectedUri,
             File destinationFile, ImagePreset preset, Bitmap previewImage,
-            boolean flatten, int quality, float sizeFactor, boolean exit) {
+            boolean flatten, int quality, float sizeFactor, boolean exit, long requestId) {
         mNotifyMgr = (NotificationManager) getSystemService(NOTIFICATION_SERVICE);
         mNotifyMgr.cancelAll();
 
-        mBuilder =
-                new Notification.Builder(this)
-                        .setSmallIcon(R.drawable.filtershow_button_fx)
-                        .setContentTitle(getString(R.string.filtershow_notification_label))
-                        .setContentText(getString(R.string.filtershow_notification_message));
+        if(Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            String channelId = "GallerySavingRequest";
+            NotificationChannel channel = new NotificationChannel(channelId, channelId,
+                    NotificationManager.IMPORTANCE_DEFAULT);
+            mNotifyMgr.createNotificationChannel(channel);
+            mBuilder = new Notification.Builder(this, channelId);
+        } else {
+            mBuilder = new Notification.Builder(this);
+        }
+        mBuilder.setSmallIcon(R.drawable.filtershow_button_fx)
+                .setContentTitle(getString(R.string.filtershow_notification_label))
+                .setContentText(getString(R.string.filtershow_notification_message));
 
         startForeground(mNotificationId, mBuilder.build());
 
@@ -251,7 +265,7 @@ public class ProcessingService extends Service {
         // Process the image
 
         mImageSavingTask.saveImage(sourceUri, selectedUri, destinationFile,
-                preset, previewImage, flatten, quality, sizeFactor, exit);
+                preset, previewImage, flatten, quality, sizeFactor, exit, requestId);
     }
 
     public void updateNotificationWithBitmap(Bitmap bitmap) {
@@ -264,13 +278,9 @@ public class ProcessingService extends Service {
         mNotifyMgr.notify(mNotificationId, mBuilder.build());
     }
 
-    public void completePreviewSaveImage(Uri result, boolean exit) {
-        if (exit && !mNeedsAlive && !mFiltershowActivity.isSimpleEditAction()) {
-            mFiltershowActivity.completeSaveImage(result);
-        }
-    }
+    public void completeSaveImage(Uri result, long requestId,
+                                  boolean exit, boolean releaseDualCam) {
 
-    public void completeSaveImage(Uri result, boolean exit) {
         if (SHOW_IMAGE) {
             // TODO: we should update the existing image in Gallery instead
             Intent viewImage = new Intent(Intent.ACTION_VIEW, result);
@@ -278,23 +288,18 @@ public class ProcessingService extends Service {
             startActivity(viewImage);
         }
         mNotifyMgr.cancel(mNotificationId);
-        if (!exit) {
-            stopForeground(true);
-            stopSelf();
-            return;
-        }
         stopForeground(true);
         stopSelf();
-        if (mNeedsAlive) {
-            // If the app has been restarted while we were saving...
-            mFiltershowActivity.updateUIAfterServiceStarted();
-        } else if (exit || mFiltershowActivity.isSimpleEditAction()) {
+        if (exit) {
             // terminate now
-            mFiltershowActivity.completeSaveImage(result);
+            Bundle bundle = new Bundle();
+            bundle.putString(KEY_URL, result == null ? null : result.toString());
+            bundle.putLong(KEY_REQUEST_ID, requestId);
+            broadcastState(SAVE_IMAGE_COMPLETE_ACTION, bundle);
         }
     }
 
-    private void setupPipeline() {
+    public void setupPipeline() {
         Resources res = getResources();
         FiltersManager.setResources(res);
         CachingPipeline.createRenderscriptContext(this);
@@ -304,12 +309,38 @@ public class ProcessingService extends Service {
         filtersManager.addBorders(this);
         filtersManager.addTools(this);
         filtersManager.addEffects();
+        filtersManager.addDualCam(this);
+        filtersManager.addMakeups(this);
+        filtersManager.addTrueScanner();
+        filtersManager.addHazeBuster();
+        filtersManager.addSeeStraight();
+        filtersManager.addTruePortrait(this);
+        filtersManager.addFilterPreset(this);
+        filtersManager.addWaterMarks(this);
+        filtersManager.addLocations(this);
+        filtersManager.addTimes(this);
+        filtersManager.addWeather(this);
+        filtersManager.addEmotions(this);
+        filtersManager.addFoods(this);
 
         FiltersManager highresFiltersManager = FiltersManager.getHighresManager();
         highresFiltersManager.addLooks(this);
         highresFiltersManager.addBorders(this);
         highresFiltersManager.addTools(this);
         highresFiltersManager.addEffects();
+        highresFiltersManager.addDualCam(this);
+//        highresFiltersManager.addMakeups(this);
+        highresFiltersManager.addTrueScanner();
+        highresFiltersManager.addHazeBuster();
+        highresFiltersManager.addSeeStraight();
+        highresFiltersManager.addTruePortrait(this);
+        highresFiltersManager.addFilterPreset(this);
+        highresFiltersManager.addWaterMarks(this);
+        highresFiltersManager.addLocations(this);
+        highresFiltersManager.addTimes(this);
+        highresFiltersManager.addWeather(this);
+        highresFiltersManager.addEmotions(this);
+        highresFiltersManager.addFoods(this);
     }
 
     private void tearDownPipeline() {
@@ -322,6 +353,6 @@ public class ProcessingService extends Service {
     }
 
     static {
-        System.loadLibrary("jni_filtershow_filters");
+        System.loadLibrary("jni_gallery_filters");
     }
 }

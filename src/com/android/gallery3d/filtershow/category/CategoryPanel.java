@@ -27,17 +27,17 @@ import android.widget.ImageButton;
 import android.widget.LinearLayout;
 import android.widget.ListView;
 import android.widget.TextView;
-import com.android.gallery3d.R;
+import org.codeaurora.gallery.R;
 import com.android.gallery3d.filtershow.FilterShowActivity;
-
+import android.util.Log;
 public class CategoryPanel extends Fragment implements View.OnClickListener {
 
     public static final String FRAGMENT_TAG = "CategoryPanel";
     private static final String PARAMETER_TAG = "currentPanel";
 
-    private int mCurrentAdapter = MainPanel.LOOKS;
-    private CategoryAdapter mAdapter;
-    private IconView mAddButton;
+    protected int mCurrentAdapter = MainPanel.LOOKS;
+    protected CategoryAdapter mAdapter;
+    protected IconView mAddButton;
 
     public void setAdapter(int value) {
         mCurrentAdapter = value;
@@ -82,6 +82,43 @@ public class CategoryPanel extends Fragment implements View.OnClickListener {
                 }
                 break;
             }
+            case MainPanel.DUALCAM: {
+                mAdapter = activity.getCategoryDualCamAdapter();
+                if (mAdapter != null) {
+                    mAdapter.initializeSelection(MainPanel.DUALCAM);
+                }
+                activity.updateCategories();
+                break;
+            }
+            case MainPanel.TRUEPORTRAIT: {
+                mAdapter = activity.getCategoryTruePortraitAdapter();
+                if (mAdapter != null) {
+                    mAdapter.initializeSelection(MainPanel.TRUEPORTRAIT);
+                }
+                activity.updateCategories();
+                break;
+            }
+            case MainPanel.TRUESCANNER: {
+                mAdapter = activity.getCategoryTrueScannerAdapter();
+                if (mAdapter != null) {
+                    mAdapter.initializeSelection(MainPanel.TRUESCANNER);
+                }
+                break;
+            }
+            case MainPanel.HAZEBUSTER: {
+                mAdapter = activity.getCategoryHazeBusterAdapter();
+                if (mAdapter != null) {
+                    mAdapter.initializeSelection(MainPanel.HAZEBUSTER);
+                }
+                break;
+            }
+            case MainPanel.SEESTRAIGHT: {
+                mAdapter = activity.getCategorySeeStraightAdapter();
+                if (mAdapter != null) {
+                    mAdapter.initializeSelection(MainPanel.SEESTRAIGHT);
+                }
+                break;
+            }
             case MainPanel.VERSIONS: {
                 mAdapter = activity.getCategoryVersionsAdapter();
                 if (mAdapter != null) {
@@ -89,6 +126,20 @@ public class CategoryPanel extends Fragment implements View.OnClickListener {
                 }
                 break;
             }
+           case MainPanel.MAKEUP: {
+                mAdapter = activity.getCategoryMakeupAdapter();
+                if (mAdapter != null) {
+                    mAdapter.initializeSelection(MainPanel.MAKEUP);
+                }
+                break;
+            }
+           case MainPanel.WATERMARK: {
+               mAdapter = activity.getCategoryWatermarkAdapter();
+               if (mAdapter != null) {
+                   mAdapter.initializeSelection(MainPanel.WATERMARK);
+               }
+               break;
+           }
         }
         updateAddButtonVisibility();
     }
@@ -148,7 +199,7 @@ public class CategoryPanel extends Fragment implements View.OnClickListener {
             return;
         }
         FilterShowActivity activity = (FilterShowActivity) getActivity();
-        if (activity.isShowingImageStatePanel() && mAdapter.showAddButton()) {
+        if (activity.isShowingImageStatePanel() && mAdapter != null && mAdapter.showAddButton()) {
             mAddButton.setVisibility(View.VISIBLE);
             if (mAdapter != null) {
                 mAddButton.setText(mAdapter.getAddButtonText());

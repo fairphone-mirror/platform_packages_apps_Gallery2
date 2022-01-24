@@ -21,7 +21,10 @@ import android.app.Dialog;
 import android.content.Context;
 import android.content.DialogInterface;
 import android.content.DialogInterface.OnDismissListener;
+import android.content.res.Resources;
+import android.text.TextUtils;
 import android.text.format.Formatter;
+import android.util.TypedValue;
 import android.view.LayoutInflater;
 import android.view.View;
 import android.view.ViewGroup;
@@ -29,18 +32,22 @@ import android.widget.BaseAdapter;
 import android.widget.ListView;
 import android.widget.TextView;
 
-import com.android.gallery3d.R;
+import org.codeaurora.gallery.R;
 import com.android.gallery3d.app.AbstractGalleryActivity;
 import com.android.gallery3d.common.Utils;
 import com.android.gallery3d.data.MediaDetails;
+import com.android.gallery3d.exif.ExifInterface;
 import com.android.gallery3d.ui.DetailsAddressResolver.AddressResolvingListener;
 import com.android.gallery3d.ui.DetailsHelper.CloseListener;
 import com.android.gallery3d.ui.DetailsHelper.DetailsSource;
 import com.android.gallery3d.ui.DetailsHelper.DetailsViewContainer;
 import com.android.gallery3d.ui.DetailsHelper.ResolutionResolvingListener;
 
+import java.text.DateFormat;
 import java.text.DecimalFormat;
+import java.text.ParseException;
 import java.util.ArrayList;
+import java.util.Date;
 import java.util.Locale;
 import java.util.Map.Entry;
 
@@ -53,7 +60,7 @@ public class DialogDetailsView implements DetailsViewContainer {
     private MediaDetails mDetails;
     private final DetailsSource mSource;
     private int mIndex;
-    private Dialog mDialog;
+    private AlertDialog mDialog;
     private CloseListener mListener;
 
     public DialogDetailsView(AbstractGalleryActivity activity, DetailsSource source) {
@@ -93,17 +100,19 @@ public class DialogDetailsView implements DetailsViewContainer {
         ListView detailsList = (ListView) LayoutInflater.from(mActivity.getAndroidContext()).inflate(
                 R.layout.details_list, null, false);
         detailsList.setAdapter(mAdapter);
-        mDialog = new AlertDialog.Builder(mActivity)
-            .setView(detailsList)
-            .setTitle(title)
-            .setPositiveButton(R.string.close, new DialogInterface.OnClickListener() {
-                @Override
-                public void onClick(DialogInterface dialog, int whichButton) {
-                    mDialog.dismiss();
-                }
-            })
-            .create();
+        AlertDialog.Builder builder = new AlertDialog.Builder(mActivity);
 
+         builder.setView(detailsList);
+        builder.setTitle(title);
+        builder.setPositiveButton(R.string.close,
+                new DialogInterface.OnClickListener() {
+                    @Override
+                    public void onClick(DialogInterface dialog, int whichButton) {
+                        mDialog.dismiss();
+                    }
+                });
+
+        mDialog = builder.create();
         mDialog.setOnDismissListener(new OnDismissListener() {
             @Override
             public void onDismiss(DialogInterface dialog) {
@@ -112,6 +121,24 @@ public class DialogDetailsView implements DetailsViewContainer {
                 }
             }
         });
+        mDialog.show();
+        Resources r = mActivity.getResources();
+
+        int buttonColor = r.getColor(R.color.dialog_button_color);
+        mDialog.getButton(DialogInterface.BUTTON_POSITIVE)
+                .setTextSize(TypedValue.COMPLEX_UNIT_SP,14);
+        mDialog.getButton(DialogInterface.BUTTON_POSITIVE).setTextColor(
+                buttonColor);
+
+        builder.setView(detailsList);
+        builder.setTitle(title);
+        builder.setPositiveButton(R.string.close,
+                new DialogInterface.OnClickListener() {
+                    @Override
+                    public void onClick(DialogInterface dialog, int whichButton) {
+                        mDialog.dismiss();
+                    }
+                });
     }
 
 
@@ -129,6 +156,15 @@ public class DialogDetailsView implements DetailsViewContainer {
             mItems = new ArrayList<String>(details.size());
             mLocationIndex = -1;
             setDetails(context, details);
+        }
+
+        private String exifDateToFormatedDate(String exifDt) {
+            try {
+                Date date = ExifInterface.DATETIME_FORMAT.parse(exifDt);
+                return DateFormat.getDateTimeInstance().format(date);
+            } catch (ParseException e) {
+                return exifDt;
+            }
         }
 
         private void setDetails(Context context, MediaDetails details) {
@@ -221,14 +257,20 @@ public class DialogDetailsView implements DetailsViewContainer {
                     case MediaDetails.INDEX_ORIENTATION:
                         value = toLocalInteger(detail.getValue());
                         break;
+                    case MediaDetails.INDEX_DATETIME_ORIGINAL:
+                        value = exifDateToFormatedDate(detail.getValue().toString());
+                        break;
                     default: {
                         Object valueObj = detail.getValue();
                         // This shouldn't happen, log its key to help us diagnose the problem.
                         if (valueObj == null) {
-                            Utils.fail("%s's value is Null",
-                                    DetailsHelper.getDetailsName(context, detail.getKey()));
+//                            Utils.fail("%s's value is Null",
+//                                    DetailsHelper.getDetailsName(context, detail.getKey()));
+//                            DetailsHelper.getDetailsName(context, detail.getKey()) is null
+                            value = "Null";
+                        } else {
+                            value = valueObj.toString();
                         }
-                        value = valueObj.toString();
                     }
                 }
                 int key = detail.getKey();
@@ -236,13 +278,20 @@ public class DialogDetailsView implements DetailsViewContainer {
                     value = String.format("%s: %s %s", DetailsHelper.getDetailsName(
                             context, key), value, context.getString(details.getUnit(key)));
                 } else {
-                    value = String.format("%s: %s", DetailsHelper.getDetailsName(
-                            context, key), value);
+                    if (View.LAYOUT_DIRECTION_RTL == TextUtils
+                            .getLayoutDirectionFromLocale(Locale.getDefault())
+                            && (key == MediaDetails.INDEX_PATH)) {
+                        value = String.format("%s : \n%s",
+                                DetailsHelper.getDetailsName(context, key), value);
+                    } else {
+                        value = String.format("%s: %s", DetailsHelper.getDetailsName(context, key),
+                                value);
+                    }
                 }
                 mItems.add(value);
-            }
-            if (!resolutionIsValid) {
-                DetailsHelper.resolveResolution(path, this);
+                if (!resolutionIsValid) {
+                    DetailsHelper.resolveResolution(path, this);
+                }
             }
         }
 

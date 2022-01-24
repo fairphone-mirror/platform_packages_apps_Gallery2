@@ -64,6 +64,10 @@ public class FilterTypeSet extends MediaSet implements ContentListener {
                 mPaths, start, count, mDataManager);
     }
 
+    public ArrayList<Path> getPaths() {
+        return mPaths;
+    }
+
     @Override
     public long reload() {
         if (mBaseSet.reload() > mDataVersion) {
@@ -88,12 +92,18 @@ public class FilterTypeSet extends MediaSet implements ContentListener {
             String filteredPath = basePath + "/{" + set.getPath().toString() + "}";
             MediaSet filteredSet = mDataManager.getMediaSet(filteredPath);
             filteredSet.reload();
+            if (filteredSet instanceof FilterTypeSet && ((FilterTypeSet)filteredSet).getPaths() != null) {
+                mPaths.addAll(((FilterTypeSet)filteredSet).getPaths());
+            }
             if (filteredSet.getMediaItemCount() > 0
                     || filteredSet.getSubMediaSetCount() > 0) {
                 mAlbums.add(filteredSet);
             }
         }
 
+        if (mPaths.size() > 0) {
+            return;
+        }
         // Items
         mPaths.clear();
         final int total = mBaseSet.getMediaItemCount();
@@ -102,7 +112,8 @@ public class FilterTypeSet extends MediaSet implements ContentListener {
         mBaseSet.enumerateMediaItems(new MediaSet.ItemConsumer() {
             @Override
             public void consume(int index, MediaItem item) {
-                if (item.getMediaType() == mMediaType) {
+                if (item.getMediaType() == mMediaType
+                        || item.getMediaType() == MediaObject.MEDIA_TYPE_DRM_IMAGE) {
                     if (index < 0 || index >= total) return;
                     Path path = item.getPath();
                     buf[index] = path;

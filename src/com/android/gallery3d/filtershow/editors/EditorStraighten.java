@@ -20,7 +20,7 @@ import android.content.Context;
 import android.util.Log;
 import android.widget.FrameLayout;
 
-import com.android.gallery3d.R;
+import org.codeaurora.gallery.R;
 import com.android.gallery3d.filtershow.filters.FilterRepresentation;
 import com.android.gallery3d.filtershow.filters.FilterStraightenRepresentation;
 import com.android.gallery3d.filtershow.imageshow.ImageStraighten;
@@ -41,7 +41,7 @@ public class EditorStraighten extends Editor implements EditorInfo {
     public String calculateUserMessage(Context context, String effectName, Object parameterValue) {
         String apply = context.getString(R.string.apply_effect);
         apply += " " + effectName;
-        return apply.toUpperCase();
+        return apply;
     }
 
     @Override
@@ -93,6 +93,11 @@ public class EditorStraighten extends Editor implements EditorInfo {
 
     @Override
     public boolean showsSeekBar() {
+        return false;
+    }
+
+    @Override
+    public boolean showsActionBar() {
         return false;
     }
 

@@ -16,8 +16,12 @@
 
 package com.android.gallery3d.filtershow.imageshow;
 
+import java.util.List;
+import java.util.Vector;
+
 import android.animation.Animator;
 import android.animation.ValueAnimator;
+import android.content.Context;
 import android.graphics.Bitmap;
 import android.graphics.Canvas;
 import android.graphics.Matrix;
@@ -25,14 +29,19 @@ import android.graphics.Point;
 import android.graphics.Rect;
 import android.graphics.RectF;
 import android.net.Uri;
+import android.util.Log;
+import android.util.Size;
 
 import com.android.gallery3d.exif.ExifTag;
 import com.android.gallery3d.filtershow.FilterShowActivity;
 import com.android.gallery3d.filtershow.cache.BitmapCache;
 import com.android.gallery3d.filtershow.cache.ImageLoader;
+import com.android.gallery3d.filtershow.category.WaterMarkView;
+import com.android.gallery3d.filtershow.filters.FilterDualCamFusionRepresentation;
 import com.android.gallery3d.filtershow.filters.FilterMirrorRepresentation;
 import com.android.gallery3d.filtershow.filters.FilterRepresentation;
 import com.android.gallery3d.filtershow.filters.FilterRotateRepresentation;
+import com.android.gallery3d.filtershow.filters.FilterTruePortraitFusionRepresentation;
 import com.android.gallery3d.filtershow.filters.FilterUserPresetRepresentation;
 import com.android.gallery3d.filtershow.filters.ImageFilter;
 import com.android.gallery3d.filtershow.history.HistoryItem;
@@ -44,17 +53,15 @@ import com.android.gallery3d.filtershow.pipeline.RenderingRequestCaller;
 import com.android.gallery3d.filtershow.pipeline.SharedBuffer;
 import com.android.gallery3d.filtershow.pipeline.SharedPreset;
 import com.android.gallery3d.filtershow.state.StateAdapter;
-
-import java.util.List;
-import java.util.Vector;
+import com.android.gallery3d.filtershow.tools.DualCameraEffect;
+import com.android.gallery3d.util.GDepth;
 
 public class MasterImage implements RenderingRequestCaller {
-
-    private static final String LOGTAG = "MasterImage";
+    private static final String TAG = "MasterImage";
     private boolean DEBUG  = false;
     private static final boolean DISABLEZOOM = false;
     public static final int SMALL_BITMAP_DIM = 160;
-    public static final int MAX_BITMAP_DIM = 900;
+    public static final int MAX_BITMAP_DIM = 1280;
     private static MasterImage sMasterImage = null;
 
     private boolean mSupportsHighRes = false;
@@ -72,6 +79,7 @@ public class MasterImage implements RenderingRequestCaller {
     private Bitmap mOriginalBitmapLarge = null;
     private Bitmap mOriginalBitmapHighres = null;
     private Bitmap mTemporaryThumbnail = null;
+
     private int mOrientation;
     private Rect mOriginalBounds;
     private final Vector<ImageShow> mLoadListeners = new Vector<ImageShow>();
@@ -85,6 +93,10 @@ public class MasterImage implements RenderingRequestCaller {
     private Bitmap mPreviousImage = null;
     private int mShadowMargin = 15; // not scaled, fixed in the asset
     private Rect mPartialBounds = new Rect();
+
+    private Bitmap mFusionUnderlay = null;
+    private Rect mImageBounds = null;
+    private Rect mFusionBounds = null;
 
     private ValueAnimator mAnimator = null;
     private float mMaskScale = 1;
@@ -103,6 +115,7 @@ public class MasterImage implements RenderingRequestCaller {
     private FilterShowActivity mActivity = null;
 
     private Vector<ImageShow> mObservers = new Vector<ImageShow>();
+    private WaterMarkView mWaterMark = null;
     private FilterRepresentation mCurrentFilterRepresentation;
 
     private float mScaleFactor = 1.0f;
@@ -121,6 +134,12 @@ public class MasterImage implements RenderingRequestCaller {
 
     // TODO: remove singleton
     public static void setMaster(MasterImage master) {
+        if((master == null || master != sMasterImage)
+                && sMasterImage != null) {
+            // clearing singleton, clean up resources
+            // in old instance
+            sMasterImage.freeResources();
+        }
         sMasterImage = master;
     }
 
@@ -129,6 +148,73 @@ public class MasterImage implements RenderingRequestCaller {
             sMasterImage = new MasterImage();
         }
         return sMasterImage;
+    }
+
+    private void freeResources() {
+        if(mOriginalBitmapSmall != null) {
+            mOriginalBitmapSmall.recycle();
+        }
+        mOriginalBitmapSmall = null;
+
+        if(mOriginalBitmapLarge != null) {
+            mOriginalBitmapLarge.recycle();
+        }
+        mOriginalBitmapLarge = null;
+
+        if(mOriginalBitmapHighres != null) {
+            mOriginalBitmapHighres.recycle();
+        }
+        mOriginalBitmapHighres = null;
+
+        if(mTemporaryThumbnail != null) {
+            mTemporaryThumbnail.recycle();
+        }
+        mTemporaryThumbnail = null;
+
+        if(mGeometryOnlyBitmap != null) {
+            mGeometryOnlyBitmap.recycle();
+        }
+        mGeometryOnlyBitmap = null;
+
+        if(mFiltersOnlyBitmap != null) {
+            mFiltersOnlyBitmap.recycle();
+        }
+        mFiltersOnlyBitmap = null;
+
+        if(mPartialBitmap != null) {
+            mPartialBitmap.recycle();
+        }
+        mPartialBitmap = null;
+
+        if(mHighresBitmap != null) {
+            mHighresBitmap.recycle();
+        }
+        mHighresBitmap = null;
+
+        if(mPreviousImage != null) {
+            mPreviousImage.recycle();
+        }
+        mPreviousImage = null;
+
+        if(mFusionUnderlay != null) {
+            mFusionUnderlay.recycle();
+        }
+        mFusionUnderlay = null;
+
+        if(mBitmapCache != null) {
+            mBitmapCache.clear();
+        }
+
+        mPreviewBuffer.reset();
+
+        if (mGDepthParser != null) mGDepthParser = null;
+        if (mGDepthImage != null) mGDepthImage = null;
+        if (mEffect != null) {
+            mEffect.release();
+            mEffect = null;
+            mTargetHeight = 0;
+            mTargetWidth = 0;
+        }
     }
 
     public Bitmap getOriginalBitmapSmall() {
@@ -195,6 +281,24 @@ public class MasterImage implements RenderingRequestCaller {
         }
     };
 
+    public static Bitmap convertToEvenNumberWidthImage(Bitmap bmp) {
+        Bitmap retBmp = null;
+        if (bmp != null) {
+            int w = bmp.getWidth();
+            int h = bmp.getHeight();
+            boolean bWidthIsEven = (w & 0x01) == 0;
+            boolean bHeightIsEven = (h & 0x01) == 0;
+            Log.v(TAG, "ori bitmap w="+w+" h="+h);
+            if( !bWidthIsEven || !bHeightIsEven){
+                w = w - (w & 0x01);
+                h = h - (h & 0x01);
+                retBmp = Bitmap.createBitmap(bmp, 0, 0, w, h);
+                Log.v(TAG, "new bitmap w="+retBmp.getWidth()+" h="+retBmp.getHeight());
+            }
+        }
+        return retBmp;
+    }
+
     public boolean loadBitmap(Uri uri, int size) {
         setUri(uri);
         mEXIF = ImageLoader.getExif(getActivity(), uri);
@@ -203,6 +307,14 @@ public class MasterImage implements RenderingRequestCaller {
         mOriginalBitmapLarge = ImageLoader.loadOrientedConstrainedBitmap(uri, mActivity,
                 Math.min(MAX_BITMAP_DIM, size),
                 mOrientation, originalBounds);
+        // Force bitmap width and height to even number for beautification algo.
+        Bitmap tempBmp = convertToEvenNumberWidthImage(mOriginalBitmapLarge);
+        if(tempBmp != null && mOriginalBitmapLarge != null) {
+            if(!mOriginalBitmapLarge.isRecycled() && mOriginalBitmapLarge != tempBmp) {
+                mOriginalBitmapLarge.recycle();
+            }
+            mOriginalBitmapLarge = tempBmp;
+        }
         setOriginalBounds(originalBounds);
         if (mOriginalBitmapLarge == null) {
             return false;
@@ -211,6 +323,9 @@ public class MasterImage implements RenderingRequestCaller {
         int sh = (int) (sw * (float) mOriginalBitmapLarge.getHeight() / mOriginalBitmapLarge
                 .getWidth());
         mOriginalBitmapSmall = Bitmap.createScaledBitmap(mOriginalBitmapLarge, sw, sh, true);
+        Log.d(TAG, "MasterImage.loadBitmap(): OriginalBitmapLarge.WH is (" + mOriginalBitmapLarge.getWidth() + ", "
+                + mOriginalBitmapLarge.getHeight() + "), OriginalBitmapSmall.WH is (" + sw + ", " + sh + "), originalBounds is "
+                + originalBounds.toString());
         mZoomOrientation = mOrientation;
         warnListeners();
         return true;
@@ -229,6 +344,14 @@ public class MasterImage implements RenderingRequestCaller {
 
     public void removeObserver(ImageShow observer) {
         mObservers.remove(observer);
+    }
+
+    public void addWaterMark(WaterMarkView waterMarkView) {
+        mWaterMark = waterMarkView;
+    }
+
+    public void removeWaterMark() {
+        mWaterMark = null;
     }
 
     public void setActivity(FilterShowActivity activity) {
@@ -254,6 +377,12 @@ public class MasterImage implements RenderingRequestCaller {
     public synchronized void setPreset(ImagePreset preset,
                                        FilterRepresentation change,
                                        boolean addToHistory) {
+        setPreset(preset, change, addToHistory, true);
+    }
+
+    public synchronized void setPreset(ImagePreset preset,
+                                       FilterRepresentation change,
+                                       boolean addToHistory, boolean updateCategory) {
         if (DEBUG) {
             preset.showFilters();
         }
@@ -265,15 +394,24 @@ public class MasterImage implements RenderingRequestCaller {
         }
         updatePresets(true);
         resetGeometryImages(false);
-        mActivity.updateCategories();
+        if (updateCategory) {
+            mActivity.updateCategories();
+        }
     }
 
     public void onHistoryItemClick(int position) {
+        onHistoryItemClick(position, true);
+    }
+
+    public void onHistoryItemClick(int position, boolean updateCategory) {
         HistoryItem historyItem = mHistory.getItem(position);
         // We need a copy from the history
+        if (historyItem == null) {
+            return;
+        }
         ImagePreset newPreset = new ImagePreset(historyItem.getImagePreset());
         // don't need to add it to the history
-        setPreset(newPreset, historyItem.getFilterRepresentation(), false);
+        setPreset(newPreset, historyItem.getFilterRepresentation(), false, updateCategory);
         mHistory.setCurrentPreset(position);
     }
 
@@ -319,6 +457,18 @@ public class MasterImage implements RenderingRequestCaller {
                 return !mPreset.equals(loadedPreset);
             }
         }
+    }
+
+    public synchronized boolean hasFusionApplied() {
+        FilterRepresentation dcRepresentation =
+                mPreset.getFilterWithSerializationName(FilterDualCamFusionRepresentation.SERIALIZATION_NAME);
+        FilterRepresentation tpRepresentation =
+                mPreset.getFilterWithSerializationName(FilterTruePortraitFusionRepresentation.SERIALIZATION_NAME);
+        if(dcRepresentation instanceof FilterDualCamFusionRepresentation ||
+                tpRepresentation instanceof FilterTruePortraitFusionRepresentation) {
+            return true;
+        }
+        return false;
     }
 
     public SharedBuffer getPreviewBuffer() {
@@ -415,7 +565,7 @@ public class MasterImage implements RenderingRequestCaller {
         if (mAnimator != null) {
             mAnimator.cancel();
             if (mCurrentLookAnimation == ROTATE_ANIMATION) {
-                mCurrentAnimRotationStartValue += 90;
+                mCurrentAnimRotationStartValue -= 90;
             }
         } else {
             resetAnimBitmap();
@@ -428,7 +578,7 @@ public class MasterImage implements RenderingRequestCaller {
         }
         if (newRepresentation instanceof FilterRotateRepresentation) {
             mCurrentLookAnimation = ROTATE_ANIMATION;
-            mAnimator = ValueAnimator.ofFloat(0, 90);
+            mAnimator = ValueAnimator.ofFloat(0, -90);
             mAnimator.setDuration(500);
         }
         if (newRepresentation instanceof FilterMirrorRepresentation) {
@@ -482,6 +632,11 @@ public class MasterImage implements RenderingRequestCaller {
         }
     }
 
+    public void notifyWaterMarks() {
+        if (mWaterMark != null) {
+            mWaterMark.update();
+        }
+    }
     public void resetGeometryImages(boolean force) {
         if (mPreset == null) {
             return;
@@ -594,9 +749,9 @@ public class MasterImage implements RenderingRequestCaller {
                     bitmapToDraw.getWidth(),
                     bitmapToDraw.getHeight());
             scale = mImageShowSize.x / size.width();
-            if (size.width() < size.height()) {
-                scale = mImageShowSize.y / size.height();
-            }
+            float tmp = mImageShowSize.y / size.height();
+            // Choose the smaller one to avoid master image beyound the screen.
+            scale = scale < tmp ? scale : tmp;
             translateX = (mImageShowSize.x - (size.width() * scale)) / 2.0f;
             translateY = (mImageShowSize.y - (size.height() * scale)) / 2.0f;
         } else {
@@ -612,11 +767,11 @@ public class MasterImage implements RenderingRequestCaller {
                 mImageShowSize.x / 2.0f,
                 mImageShowSize.y / 2.0f);
         m.postTranslate(translation.x * getScaleFactor(),
-                        translation.y * getScaleFactor());
+                translation.y * getScaleFactor());
         return m;
     }
 
-    private Matrix getImageToScreenMatrix(boolean reflectRotation) {
+    public Matrix getImageToScreenMatrix(boolean reflectRotation) {
         if (getOriginalBounds() == null || mImageShowSize.x == 0 || mImageShowSize.y == 0) {
             return new Matrix();
         }
@@ -634,7 +789,7 @@ public class MasterImage implements RenderingRequestCaller {
         return m;
     }
 
-    private Matrix getScreenToImageMatrix(boolean reflectRotation) {
+    public Matrix getScreenToImageMatrix(boolean reflectRotation) {
         Matrix m = getImageToScreenMatrix(reflectRotation);
         Matrix invert = new Matrix();
         m.invert(invert);
@@ -713,15 +868,9 @@ public class MasterImage implements RenderingRequestCaller {
             mBitmapCache.cache(mHighresBitmap);
             mHighresBitmap = request.getBitmap();
             notifyObservers();
+            notifyWaterMarks();
             needsCheckModification = true;
         }
-        if (needsCheckModification) {
-            mActivity.enableSave(hasModifications());
-        }
-    }
-
-    public static void reset() {
-        sMasterImage = null;
     }
 
     public float getScaleFactor() {
@@ -832,5 +981,83 @@ public class MasterImage implements RenderingRequestCaller {
 
     public boolean hasTinyPlanet() {
         return mPreset.contains(FilterRepresentation.TYPE_TINYPLANET);
+    }
+
+    public void setFusionUnderlay(Bitmap underlay) {
+        mFusionUnderlay = underlay;
+    }
+
+    public Bitmap getFusionUnderlay() {
+        return mFusionUnderlay;
+    }
+
+    public void setFusionBounds(Canvas canvas, RectF bounds) {
+        if(mFusionBounds == null) mFusionBounds = new Rect();
+        bounds.roundOut(mFusionBounds);
+    }
+
+    public Rect getFusionBounds() {
+        return mFusionBounds;
+    }
+
+    public void setImageBounds(Canvas canvas, Rect bounds) {
+        mImageBounds = bounds;
+    }
+
+    public Rect getImageBounds() {
+        return mImageBounds;
+    }
+
+    private GDepth.Parser mGDepthParser;
+    private GDepth.Image mGDepthImage;
+    private DualCameraEffect mEffect;
+    private int mTargetWidth;
+    private int mTargetHeight;
+
+    public boolean parseDepthMap(Context context, Uri uri) {
+        if (mGDepthImage != null && mGDepthImage.valid()) return true;
+        if (mGDepthParser == null) {
+            mGDepthParser = new GDepth.Parser();
+            mGDepthParser.parse(context, uri);
+        }
+        return mGDepthParser.valid();
+    }
+
+    public DualCameraEffect getDualCameraEffect(int targetWidth, int targetHeight) {
+        if (targetWidth == mTargetWidth && targetHeight == mTargetHeight && mEffect != null) {
+            Log.d(TAG, "reuse effect");
+            return mEffect;
+        }
+        if (mGDepthImage == null) {
+            if (mGDepthParser == null || !mGDepthParser.valid()) {
+                Log.e(TAG, "parser not valid");
+                return null;
+            }
+            mGDepthImage = mGDepthParser.decode();
+            if (mGDepthImage == null) {
+                Log.e(TAG, "can't decode image");
+                return null;
+            }
+            mGDepthParser = null;
+        }
+        if (mEffect == null) {
+            mEffect = DualCameraEffect.getInstance();
+        }
+        mEffect.release();
+
+        int[] roi = mGDepthImage.roi;
+        if (targetWidth > roi[2]) targetWidth = roi[2];
+        if (targetHeight > roi[3]) targetHeight = roi[3];
+
+        Log.d(TAG, "init effect: " + targetWidth + "x" + targetHeight);
+        boolean result = mEffect.initialize(mGDepthImage.bitmap, mGDepthImage.depthMap,
+                mGDepthImage.roi, targetWidth, targetHeight, 1.0f);
+        if (result) {
+            mTargetWidth = targetWidth;
+            mTargetHeight = targetHeight;
+            return mEffect;
+        }
+        Log.d(TAG, "init failed");
+        return null;
     }
 }

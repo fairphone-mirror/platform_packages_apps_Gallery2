@@ -16,6 +16,8 @@
 
 package com.android.gallery3d.filtershow.filters;
 
+import android.content.res.Resources;
+import android.text.TextUtils;
 import android.util.JsonReader;
 import android.util.JsonWriter;
 import android.util.Log;
@@ -36,9 +38,12 @@ public class FilterRepresentation {
     private int mEditorId = BasicEditor.ID;
     private int mButtonId = 0;
     private int mOverlayId = 0;
+    private int mColorId = 0;
     private boolean mOverlayOnly = false;
     private boolean mShowParameterValue = true;
     private boolean mIsBooleanFilter = false;
+    private boolean isSvgOverlay = false;
+    private Resources.Theme currentTheme;
     private String mSerializationName;
     public static final byte TYPE_BORDER = 1;
     public static final byte TYPE_FX = 2;
@@ -47,15 +52,26 @@ public class FilterRepresentation {
     public static final byte TYPE_NORMAL = 5;
     public static final byte TYPE_TINYPLANET = 6;
     public static final byte TYPE_GEOMETRY = 7;
+    public static final byte TYPE_MAKEUP = 8;
+    public static final byte TYPE_DUALCAM = 9;
+    public static final byte TYPE_TRUEPORTRAIT = 10;
+    public static final byte TYPE_PRESETFILTER = 11;
+    public static final byte TYPE_WATERMARK_CATEGORY = 12;
+    public static final byte TYPE_WATERMARK = 13;
     protected static final String NAME_TAG = "Name";
 
     public FilterRepresentation(String name) {
         mName = name;
+        mSerializationName = name.toUpperCase();
     }
 
     public FilterRepresentation copy(){
         FilterRepresentation representation = new FilterRepresentation(mName);
         representation.useParametersFrom(this);
+        if (getFilterType() == TYPE_WATERMARK) {
+            representation.setSerializationName(getSerializationName());
+            representation.setFilterType(TYPE_WATERMARK);
+        }
         return representation;
     }
 
@@ -89,10 +105,19 @@ public class FilterRepresentation {
                 && representation.mOverlayId == mOverlayId
                 && representation.mOverlayOnly == mOverlayOnly
                 && representation.mShowParameterValue == mShowParameterValue
-                && representation.mIsBooleanFilter == mIsBooleanFilter) {
+                && representation.mIsBooleanFilter == mIsBooleanFilter
+                && representation.mColorId == mColorId) {
             return true;
         }
         return false;
+    }
+
+    public int getColorId() {
+        return mColorId;
+    }
+
+    public void setColorId(int colorId) {
+        mColorId = colorId;
     }
 
     public boolean isBooleanFilter() {
@@ -185,12 +210,33 @@ public class FilterRepresentation {
         mOverlayId = overlayId;
     }
 
+    public void setOverlayId(int overlayId, Resources.Theme theme) {
+        mOverlayId = overlayId;
+        currentTheme = theme;
+    }
+
+    public Resources.Theme getCurrentTheme() {
+        return currentTheme;
+    }
+
+    public void setCurrentTheme(Resources.Theme theme) {
+        currentTheme = theme;
+    }
+
     public boolean getOverlayOnly() {
         return mOverlayOnly;
     }
 
     public void setOverlayOnly(boolean value) {
         mOverlayOnly = value;
+    }
+
+    public boolean isSvgOverlay() {
+        return isSvgOverlay;
+    }
+
+    public void setSvgOverlay(boolean svgOverlay) {
+        isSvgOverlay = svgOverlay;
     }
 
     final public int getEditorId() {

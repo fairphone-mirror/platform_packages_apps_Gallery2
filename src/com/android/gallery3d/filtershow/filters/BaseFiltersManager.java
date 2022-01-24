@@ -18,9 +18,20 @@ package com.android.gallery3d.filtershow.filters;
 import android.content.Context;
 import android.content.res.Resources;
 import android.graphics.Color;
+import android.net.Uri;
 import android.util.Log;
+import android.view.ContextThemeWrapper;
+import android.view.Gravity;
 
-import com.android.gallery3d.R;
+import org.codeaurora.gallery.R;
+
+import com.android.gallery3d.filtershow.FilterShowActivity;
+import com.android.gallery3d.filtershow.data.FilterPresetDBHelper;
+import com.android.gallery3d.filtershow.data.FilterPresetSource;
+import com.android.gallery3d.filtershow.data.FilterPresetSource.SaveOption;
+import com.android.gallery3d.filtershow.editors.EditorTruePortraitBasic;
+import com.android.gallery3d.filtershow.editors.EditorTruePortraitImageOnly;
+import com.android.gallery3d.filtershow.editors.ImageOnlyEditor;
 import com.android.gallery3d.filtershow.pipeline.ImagePreset;
 
 import java.util.ArrayList;
@@ -32,10 +43,23 @@ public abstract class BaseFiltersManager implements FiltersManagerInterface {
     protected HashMap<String, FilterRepresentation> mRepresentationLookup = null;
     private static final String LOGTAG = "BaseFiltersManager";
 
-    protected ArrayList<FilterRepresentation> mLooks = new ArrayList<FilterRepresentation>();
-    protected ArrayList<FilterRepresentation> mBorders = new ArrayList<FilterRepresentation>();
-    protected ArrayList<FilterRepresentation> mTools = new ArrayList<FilterRepresentation>();
-    protected ArrayList<FilterRepresentation> mEffects = new ArrayList<FilterRepresentation>();
+    protected ArrayList<FilterRepresentation> mLooks = new ArrayList<>();
+    protected ArrayList<FilterRepresentation> mBorders = new ArrayList<>();
+    protected ArrayList<FilterRepresentation> mTools = new ArrayList<>();
+    protected ArrayList<FilterRepresentation> mEffects = new ArrayList<>();
+    protected ArrayList<FilterRepresentation> mMakeup = new ArrayList<>();
+    protected ArrayList<FilterRepresentation> mDualCam = new ArrayList<>();
+    protected ArrayList<FilterRepresentation> mTrueScanner = new ArrayList<>();
+    protected ArrayList<FilterRepresentation> mHazeBuster = new ArrayList<>();
+    protected ArrayList<FilterRepresentation> mSeeStraight = new ArrayList<>();
+    protected ArrayList<FilterRepresentation> mTruePortrait = new ArrayList<>();
+    protected ArrayList<FilterRepresentation> mFilterPreset = new ArrayList<>();
+    protected ArrayList<FilterRepresentation> mWaterMarks = new ArrayList<>();
+    protected ArrayList<FilterRepresentation> mLocations = new ArrayList<>();
+    protected ArrayList<FilterRepresentation> mTimes = new ArrayList<>();
+    protected ArrayList<FilterRepresentation> mWeathers = new ArrayList<>();
+    protected ArrayList<FilterRepresentation> mEmotions = new ArrayList<>();
+    protected ArrayList<FilterRepresentation> mFoods = new ArrayList<>();
     private static int mImageBorderSize = 4; // in percent
 
     protected void init() {
@@ -43,6 +67,9 @@ public abstract class BaseFiltersManager implements FiltersManagerInterface {
         mRepresentationLookup = new HashMap<String, FilterRepresentation>();
         Vector<Class> filters = new Vector<Class>();
         addFilterClasses(filters);
+        addTrueScannerClasses(filters);
+        addHazeBusterClasses(filters);
+        addSeeStraightClasses(filters);
         for (Class filterClass : filters) {
             try {
                 Object filterInstance = filterClass.newInstance();
@@ -50,7 +77,7 @@ public abstract class BaseFiltersManager implements FiltersManagerInterface {
                     mFilters.put(filterClass, (ImageFilter) filterInstance);
 
                     FilterRepresentation rep =
-                        ((ImageFilter) filterInstance).getDefaultRepresentation();
+                            ((ImageFilter) filterInstance).getDefaultRepresentation();
                     if (rep != null) {
                         addRepresentation(rep);
                     }
@@ -140,6 +167,31 @@ public abstract class BaseFiltersManager implements FiltersManagerInterface {
         filters.add(ImageFilterFx.class);
         filters.add(ImageFilterBorder.class);
         filters.add(ImageFilterColorBorder.class);
+        filters.add(ImageFilterDualCamera.class);
+        filters.add(ImageFilterDualCamFusion.class);
+        filters.add(ImageFilterTruePortrait.class);
+        filters.add(ImageFilterTruePortraitFusion.class);
+        filters.add(ImageFilterPreset.class);
+        filters.add(SaveWaterMark.class);
+
+        if(SimpleMakeupImageFilter.HAS_TS_MAKEUP) {
+            filters.add(ImageFilterMakeupWhiten.class);
+            filters.add(ImageFilterMakeupSoften.class);
+            filters.add(ImageFilterMakeupTrimface.class);
+            filters.add(ImageFilterMakeupBigeye.class);
+        }
+    }
+
+    protected void addTrueScannerClasses(Vector<Class> filters) {
+        filters.add(TrueScannerActs.class);
+    }
+
+    protected void addHazeBusterClasses(Vector<Class> filters) {
+        filters.add(HazeBusterActs.class);
+    }
+
+    protected void addSeeStraightClasses(Vector<Class> filters) {
+        filters.add(SeeStraightActs.class);
     }
 
     public ArrayList<FilterRepresentation> getLooks() {
@@ -150,6 +202,16 @@ public abstract class BaseFiltersManager implements FiltersManagerInterface {
         return mBorders;
     }
 
+    public ArrayList<FilterRepresentation> getDualCamera() {
+        return mDualCam;
+    }
+
+    public ArrayList<FilterRepresentation> getTruePortrait() {
+        return mTruePortrait;
+    }
+
+    public ArrayList<FilterRepresentation> getFilterPreset(){ return mFilterPreset; }
+
     public ArrayList<FilterRepresentation> getTools() {
         return mTools;
     }
@@ -158,8 +220,38 @@ public abstract class BaseFiltersManager implements FiltersManagerInterface {
         return mEffects;
     }
 
-    public void addBorders(Context context) {
+    public ArrayList<FilterRepresentation> getMakeup() {
+        return mMakeup;
+    }
+    public ArrayList<FilterRepresentation> getTrueScanner() {
+        return mTrueScanner;
+    }
+    public ArrayList<FilterRepresentation> getHazeBuster() {
+        return mHazeBuster;
+    }
+    public ArrayList<FilterRepresentation> getSeeStraight() {
+        return mSeeStraight;
+    }
+    public ArrayList<FilterRepresentation> getWaterMarks() {
+        return mWaterMarks;
+    }
+    public ArrayList<FilterRepresentation> getLocations() {
+        return mLocations;
+    }
+    public ArrayList<FilterRepresentation> getTimes() {
+        return mTimes;
+    }
+    public ArrayList<FilterRepresentation> getWeathers() {
+        return mWeathers;
+    }
+    public ArrayList<FilterRepresentation> getEmotions() {
+        return mEmotions;
+    }
+    public ArrayList<FilterRepresentation> getFoods() {
+        return mFoods;
+    }
 
+    public void addBorders(Context context) {
         // Do not localize
         String[] serializationNames = {
                 "FRAME_4X5",
@@ -267,42 +359,67 @@ public abstract class BaseFiltersManager implements FiltersManagerInterface {
                 "LUT3D_XPROCESS"
         };
 
+        int[] colorId = {
+                R.color.filtershow_color_none,
+                R.color.filtershow_color_punch,
+                R.color.filtershow_color_vintage,
+                R.color.filtershow_color_bw,
+                R.color.filtershow_color_bleach,
+                R.color.filtershow_color_instant,
+                R.color.filtershow_color_latte,
+                R.color.filtershow_color_blue,
+                R.color.filtershow_color_litho,
+                R.color.filtershow_color_xprocess
+        };
+
         FilterFxRepresentation nullFx =
                 new FilterFxRepresentation(context.getString(R.string.none),
                         0, R.string.none);
+        nullFx.setColorId(colorId[0]);
         mLooks.add(nullFx);
 
         for (int i = 0; i < drawid.length; i++) {
             FilterFxRepresentation fx = new FilterFxRepresentation(
                     context.getString(fxNameid[i]), drawid[i], fxNameid[i]);
             fx.setSerializationName(serializationNames[i]);
+            fx.setColorId(colorId[i] + 1);
             ImagePreset preset = new ImagePreset();
             preset.addFilter(fx);
             FilterUserPresetRepresentation rep = new FilterUserPresetRepresentation(
                     context.getString(fxNameid[i]), preset, -1);
+            rep.setColorId(colorId[i] + 1);
             mLooks.add(rep);
             addRepresentation(fx);
         }
     }
 
     public void addEffects() {
-        mEffects.add(getRepresentation(ImageFilterTinyPlanet.class));
         mEffects.add(getRepresentation(ImageFilterWBalance.class));
         mEffects.add(getRepresentation(ImageFilterExposure.class));
-        mEffects.add(getRepresentation(ImageFilterVignette.class));
-        mEffects.add(getRepresentation(ImageFilterGrad.class));
         mEffects.add(getRepresentation(ImageFilterContrast.class));
-        mEffects.add(getRepresentation(ImageFilterShadows.class));
-        mEffects.add(getRepresentation(ImageFilterHighlights.class));
         mEffects.add(getRepresentation(ImageFilterVibrance.class));
         mEffects.add(getRepresentation(ImageFilterSharpen.class));
-        mEffects.add(getRepresentation(ImageFilterCurves.class));
-        mEffects.add(getRepresentation(ImageFilterHue.class));
-        mEffects.add(getRepresentation(ImageFilterChanSat.class));
-        mEffects.add(getRepresentation(ImageFilterBwFilter.class));
-        mEffects.add(getRepresentation(ImageFilterNegative.class));
-        mEffects.add(getRepresentation(ImageFilterEdge.class));
-        mEffects.add(getRepresentation(ImageFilterKMeans.class));
+    }
+
+    public void addMakeups(Context context) {
+        if(SimpleMakeupImageFilter.HAS_TS_MAKEUP) {
+            mMakeup.add(getRepresentation(ImageFilterMakeupWhiten.class));
+            mMakeup.add(getRepresentation(ImageFilterMakeupSoften.class));
+            mMakeup.add(getRepresentation(ImageFilterMakeupTrimface.class));
+            mMakeup.add(getRepresentation(ImageFilterMakeupBigeye.class));
+        }
+    }
+
+    public void addTrueScanner() {
+        mTrueScanner.add(getRepresentation(TrueScannerActs.class));
+    }
+
+    public void addHazeBuster() {
+        mHazeBuster.add(getRepresentation(HazeBusterActs.class));
+    }
+
+    public void addSeeStraight() {
+        mSeeStraight.add(getRepresentation(SeeStraightActs.class));
     }
 
     public void addTools(Context context) {
@@ -310,22 +427,19 @@ public abstract class BaseFiltersManager implements FiltersManagerInterface {
         int[] textId = {
                 R.string.crop,
                 R.string.straighten,
-                R.string.rotate,
-                R.string.mirror
+                R.string.rotate
         };
 
         int[] overlayId = {
-                R.drawable.filtershow_button_geometry_crop,
-                R.drawable.filtershow_button_geometry_straighten,
-                R.drawable.filtershow_button_geometry_rotate,
-                R.drawable.filtershow_button_geometry_flip
+                R.drawable.crop_crop,
+                R.drawable.crop_straighten,
+                R.drawable.crop_rotate
         };
 
         FilterRepresentation[] geometryFilters = {
                 new FilterCropRepresentation(),
                 new FilterStraightenRepresentation(),
-                new FilterRotateRepresentation(),
-                new FilterMirrorRepresentation()
+                new FilterRotateRepresentation()
         };
 
         for (int i = 0; i < textId.length; i++) {
@@ -340,11 +454,423 @@ public abstract class BaseFiltersManager implements FiltersManagerInterface {
         }
 
         //mTools.add(getRepresentation(ImageFilterRedEye.class));
-        mTools.add(getRepresentation(ImageFilterDraw.class));
+    }
+
+    public void addWaterMarks(Context context) {
+        int[] textId = {
+                R.string.watermark_location,
+                R.string.watermark_time,
+                R.string.watermark_weather,
+                R.string.watermark_emotions,
+                R.string.watermark_food
+        };
+
+        int[] overlayId = {
+                R.drawable.ic_watermark_location,
+                R.drawable.ic_watermark_time,
+                R.drawable.ic_watermark_weather,
+                R.drawable.ic_watermark_emotion,
+                R.drawable.ic_watermark_food
+        };
+
+        FilterWatermarkRepresentation[] waterMarkFilters = {
+                new FilterWatermarkRepresentation(context, FilterWatermarkRepresentation.NAME_LOCATION,
+                        FilterWatermarkRepresentation.LOCATION),
+                new FilterWatermarkRepresentation(context, FilterWatermarkRepresentation.NAME_TIME,
+                        FilterWatermarkRepresentation.TIME),
+                new FilterWatermarkRepresentation(context, FilterWatermarkRepresentation.NAME_WEATHER,
+                        FilterWatermarkRepresentation.WEATHER),
+                new FilterWatermarkRepresentation(context, FilterWatermarkRepresentation.NAME_EMOTION,
+                        FilterWatermarkRepresentation.EMOTIONS),
+                new FilterWatermarkRepresentation(context, FilterWatermarkRepresentation.NAME_FOOD,
+                        FilterWatermarkRepresentation.FOOD)
+        };
+
+        for (int i = 0; i < textId.length; i++) {
+            FilterWatermarkRepresentation waterMark = waterMarkFilters[i];
+            waterMark.setTextId(textId[i]);
+            waterMark.setOverlayId(overlayId[i]);
+            waterMark.setOverlayOnly(true);
+            if (waterMark.getTextId() != 0) {
+                waterMark.setName(context.getString(waterMark.getTextId()));
+            }
+            mWaterMarks.add(waterMark);
+        }
+    }
+    public void addLocations(Context context) {
+        int[] textId = {
+                R.string.location_pin,
+                R.string.location_city,
+                R.string.location_hello,
+                R.string.location_stamp
+        };
+
+        int[] overlayId = {
+                R.drawable.icon_pin,
+                R.drawable.icon_city,
+                R.drawable.icon_hello,
+                R.drawable.icon_stamp
+        };
+
+        FilterWatermarkRepresentation[] waterMarkFilters = {
+                new FilterWatermarkRepresentation(context, "LOCATION_PIN", "SAN DIEGO"),
+                new FilterWatermarkRepresentation(context, "LOCATION_CITY", "SAN DIEGO"),
+                new FilterWatermarkRepresentation(context, "LOCATION_HELLO","SAN DIEGO"),
+                new FilterWatermarkRepresentation(context, "LOCATION_STAMP","SAN DIEGO")
+        };
+
+        waterMarkFilters[0].new PositionInfo(0,
+                context.getResources().getDimensionPixelSize(R.dimen.watermark_default_size),
+                0,0, Gravity.CENTER_HORIZONTAL);
+        waterMarkFilters[1].new PositionInfo(0,
+                context.getResources().getDimensionPixelSize(R.dimen.watermark_default_size),
+                0,0, Gravity.CENTER_HORIZONTAL);
+        waterMarkFilters[2].new PositionInfo(0,60,0,0, Gravity.RIGHT, true);
+        waterMarkFilters[3].new PositionInfo(0,0,0,0, Gravity.CENTER);
+
+        for (int i = 0; i < waterMarkFilters.length; i++) {
+            FilterWatermarkRepresentation waterMark = waterMarkFilters[i];
+            waterMark.setTextId(textId[i]);
+            waterMark.setOverlayId(overlayId[i],
+                    new ContextThemeWrapper(context, R.style.DefaultFillColor).getTheme());
+            waterMark.setWaterMarkId(overlayId[i]);
+            waterMark.setMarkType(0);
+            mLocations.add(waterMark);
+        }
+    }
+    public void addTimes(Context context) {
+        int[] textId = {
+                R.string.time_hourglass,
+                R.string.time_timestamp,
+                R.string.time_sunrise,
+                R.string.time_calendar
+        };
+
+        int[] overlayId = {
+                R.drawable.icon_hourglass,
+                R.drawable.icon_timestamp,
+                R.drawable.icon_sunrise,
+                R.drawable.icon_calendar
+        };
+
+        FilterWatermarkRepresentation[] waterMarkFilters = {
+                new FilterWatermarkRepresentation(context, "TIME_HOURGLASS", null),
+                new FilterWatermarkRepresentation(context, "TIME_TIMESTAMP", null),
+                new FilterWatermarkRepresentation(context, "TIME_SUNRISE", null),
+                new FilterWatermarkRepresentation(context, "TIME_CALENDAR", null)
+        };
+
+        FilterWatermarkRepresentation.PositionInfo[] positionInfos = {
+                waterMarkFilters[0].new PositionInfo(
+                        context.getResources().getDimensionPixelSize(R.dimen.watermark_default_size),
+                        0,0,0, Gravity.CENTER_VERTICAL),
+                waterMarkFilters[1].new PositionInfo(0,
+                        context.getResources().getDimensionPixelSize(R.dimen.watermark_default_size),
+                        0,0, Gravity.CENTER_HORIZONTAL),
+                waterMarkFilters[2].new PositionInfo(0,
+                        context.getResources().getDimensionPixelSize(R.dimen.watermark_default_size),
+                        0,0, Gravity.RIGHT),
+                waterMarkFilters[3].new PositionInfo(0,0,0,0, Gravity.CENTER)
+
+        };
+
+        for (int i = 0; i < waterMarkFilters.length; i++) {
+            FilterWatermarkRepresentation waterMark = waterMarkFilters[i];
+            waterMark.setTextId(textId[i]);
+            waterMark.setOverlayId(overlayId[i],
+                    new ContextThemeWrapper(context, R.style.DefaultFillColor).getTheme());
+            waterMark.setWaterMarkId(overlayId[i]);
+            waterMark.setMarkType(1);
+            mTimes.add(waterMark);
+        }
+    }
+    public void addWeather(Context context) {
+        int[] textId = {
+                R.string.weather_rain,
+                R.string.weather_snow,
+                R.string.weather_sun,
+                R.string.weather_artistic_sun
+        };
+
+        int[] overlayId = {
+                R.drawable.icon_rain,
+                R.drawable.icon_snow,
+                R.drawable.icon_sun,
+                R.drawable.icon_artistic_sun
+        };
+
+        FilterWatermarkRepresentation[] waterMarkFilters = {
+                new FilterWatermarkRepresentation(context, "WEATHER_RAIN", "50F"),
+                new FilterWatermarkRepresentation(context, "WEATHER_SNOW", "30F"),
+                new FilterWatermarkRepresentation(context, "WEATHER_SUN", "78F"),
+                new FilterWatermarkRepresentation(context, "WEATHER_ARTISTIC_SUN", "78F")
+        };
+
+        waterMarkFilters[0].new PositionInfo(84, 40, 0, 0, true);
+        waterMarkFilters[1].new PositionInfo(60, 50, 0, 0, true);
+        waterMarkFilters[2].new PositionInfo(0, 66, 0, 0, Gravity.CENTER_HORIZONTAL, true);
+        waterMarkFilters[3].new PositionInfo(0, 56, 0, 0, Gravity.CENTER_HORIZONTAL, true);
+
+        for (int i = 0; i < waterMarkFilters.length; i++) {
+            FilterWatermarkRepresentation waterMark = waterMarkFilters[i];
+            waterMark.setTextId(textId[i]);
+            waterMark.setOverlayId(overlayId[i],
+                    new ContextThemeWrapper(context, R.style.DefaultFillColor).getTheme());
+            waterMark.setWaterMarkId(overlayId[i]);
+            waterMark.setMarkType(2);
+            mWeathers.add(waterMark);
+        }
+    }
+    public void addEmotions(Context context) {
+        int[] textId = {
+                R.string.emotion_party,
+                R.string.emotion_peace,
+                R.string.emotion_cry,
+                R.string.emotion_happy
+        };
+
+        int[] overlayId = {
+                R.drawable.icon_party,
+                R.drawable.icon_peace,
+                R.drawable.icon_cry,
+                R.drawable.icon_happy
+        };
+
+        FilterWatermarkRepresentation[] waterMarkFilters = {
+                new FilterWatermarkRepresentation(context, "EMOTION_PARTY", "Party!!"),
+                new FilterWatermarkRepresentation(context, "EMOTION_PEACE", "PEACE"),
+                new FilterWatermarkRepresentation(context, "EMOTION_CRY", null),
+                new FilterWatermarkRepresentation(context, "EMOTION_HAPPY", null)
+        };
+
+        waterMarkFilters[0].new PositionInfo(0,
+                context.getResources().getDimensionPixelSize(R.dimen.watermark_default_size),
+                0, 0, Gravity.CENTER_HORIZONTAL);
+        waterMarkFilters[1].new PositionInfo(0,
+                context.getResources().getDimensionPixelSize(R.dimen.watermark_default_size),
+                0, 0, Gravity.CENTER_HORIZONTAL);
+
+        for (int i = 0; i < waterMarkFilters.length; i++) {
+            FilterWatermarkRepresentation waterMark = waterMarkFilters[i];
+            waterMark.setTextId(textId[i]);
+            waterMark.setOverlayId(overlayId[i],
+                    new ContextThemeWrapper(context, R.style.DefaultFillColor).getTheme());
+            switch (i) {
+                case 2:
+                    waterMark.setWaterMarkId(R.drawable.icon_cry_color);
+                    waterMark.setMarkAlpha(255);
+                    break;
+                case 3:
+                    waterMark.setWaterMarkId(R.drawable.icon_happy_color);
+                    waterMark.setMarkAlpha(255);
+                    break;
+                default:
+                    waterMark.setWaterMarkId(overlayId[i]);
+                    break;
+            }
+            waterMark.setMarkType(3);
+            mEmotions.add(waterMark);
+        }
+    }
+    public void addFoods(Context context) {
+        int[] textId = {
+                R.string.food_fork_knife,
+                R.string.food_tea_time,
+                R.string.food_cheers,
+                R.string.food_yum
+        };
+
+        int[] overlayId = {
+                R.drawable.icon_fork_and_knife,
+                R.drawable.icon_tea_time,
+                R.drawable.icon_cheers,
+                R.drawable.icon_yum
+        };
+
+        FilterWatermarkRepresentation[] waterMarkFilters = {
+                new FilterWatermarkRepresentation(context, "FOOD_FORK_KNIFE", "Breakfast"),
+                new FilterWatermarkRepresentation(context, "FOOD_TEA_TIME", "Tea Time"),
+                new FilterWatermarkRepresentation(context, "FOOD_CHEERS", "Cheers"),
+                new FilterWatermarkRepresentation(context, "FOOD_YUM", null)
+        };
+
+        waterMarkFilters[0].new PositionInfo(0,32,0,0,Gravity.CENTER_HORIZONTAL,true);
+        waterMarkFilters[1].new PositionInfo(0,
+                context.getResources().getDimensionPixelSize(R.dimen.watermark_default_size),
+                0, 0, Gravity.CENTER_HORIZONTAL);
+        waterMarkFilters[2].new PositionInfo(0, 60, 0, 0, Gravity.CENTER_HORIZONTAL, true);
+
+        for (int i = 0; i < waterMarkFilters.length; i++) {
+            FilterWatermarkRepresentation waterMark = waterMarkFilters[i];
+            waterMark.setTextId(textId[i]);
+            waterMark.setOverlayId(overlayId[i],
+                    new ContextThemeWrapper(context, R.style.DefaultFillColor).getTheme());
+            waterMark.setWaterMarkId(overlayId[i]);
+            waterMark.setMarkType(4);
+            mFoods.add(waterMark);
+        }
+    }
+
+    public void addDualCam(Context context) {
+        int[] textId = {
+                R.string.focus,
+                R.string.halo,
+                R.string.motion,
+                R.string.posterize,
+                R.string.sketch,
+                R.string.zoom,
+                R.string.bw,
+                R.string.blackboard,
+                R.string.whiteboard,
+                R.string.dc_negative
+        };
+
+        int[] overlayId = {
+                R.drawable.focus,
+                R.drawable.halo,
+                R.drawable.motion,
+                R.drawable.posterize,
+                R.drawable.sketch,
+                R.drawable.zoom,
+                R.drawable.bw,
+                R.drawable.blackboard,
+                R.drawable.whiteboard,
+                R.drawable.negative
+        };
+
+        String[] serializationNames = {
+                "DUAL_CAM_FOCUS",
+                "DUAL_CAM_HALO",
+                "DUAL_CAM_MOTION",
+                "DUAL_CAM_POSTERIZE",
+                "DUAL_CAM_SKETCH",
+                "DUAL_CAM_ZOOM",
+                "DUAL_CAM_BW",
+                "DUAL_CAM_BLACKBOARD",
+                "DUAL_CAM_WHITEBOARD",
+                "DUAL_CAM_NEGATIVE"
+        };
+
+        // intensity range as defined by ddm lib
+        int[][] ranges = {
+                {0, 5, 10},
+                {0, 5, 10},
+                {0, 5, 10},
+                {0, 5, 10}
+        };
+
+        FilterDualCamBasicRepresentation representation = new FilterDualCamBasicRepresentation(
+                context.getString(R.string.none));
+        representation.setTextId(R.string.none);
+        representation.setEditorId(ImageOnlyEditor.ID);
+        representation.setSerializationName("DUAL_CAM_NONE");
+        mDualCam.add(representation);
+
+        for (int i = 0; i < textId.length; i++) {
+            if (i < ranges.length) {
+                representation = new FilterDualCamBasicRepresentation(context.getString(textId[i]),
+                        ranges[i][0], ranges[i][1], ranges[i][2]);
+            } else {
+                representation = new FilterDualCamBasicRepresentation(context.getString(textId[i]));
+            }
+            representation.setTextId(textId[i]);
+            representation.setOverlayId(overlayId[i]);
+            representation.setOverlayOnly(true);
+            representation.setSerializationName(serializationNames[i]);
+            mDualCam.add(representation);
+            addRepresentation(representation);
+        }
+
+        mDualCam.add(getRepresentation(ImageFilterDualCamFusion.class));
+    }
+
+    public void addTruePortrait(Context context) {
+        int[] textId = {
+                R.string.none,
+                R.string.blur,
+                R.string.motion_blur,
+                R.string.halo,
+                R.string.sketch
+        };
+
+        int[] overlayId = {
+                R.drawable.ic_tp_normal,
+                R.drawable.ic_tp_bokeh,
+                R.drawable.ic_tp_motion_blur,
+                R.drawable.ic_tp_halo,
+                R.drawable.ic_tp_sketch
+        };
+
+        String[] serializationNames = {
+                "TRUE_PORTRAIT_NONE",
+                "TRUE_PORTRAIT_BLUR",
+                "TRUE_PORTRAIT_MOTION_BLUR",
+                "TRUE_PORTRAIT_HALO",
+                "TRUE_PORTRAIT_SKETCH"
+        };
+
+        int[][] minMaxValues = {
+                {0,0,0},
+                {0,3,7},
+                {0,3,7},
+                {0,3,7},
+                {0,0,0}
+        };
+
+        boolean[] showParams = {
+                false,
+                true,
+                true,
+                true,
+                false
+        };
+
+        int[] editorIDs = {
+                ImageOnlyEditor.ID,
+                EditorTruePortraitBasic.ID,
+                EditorTruePortraitBasic.ID,
+                EditorTruePortraitBasic.ID,
+                EditorTruePortraitImageOnly.ID
+        };
+
+        for (int i = 0; i < textId.length; i++) {
+            FilterRepresentation tPortrait =
+                    new FilterBasicRepresentation(context.getString(textId[i]),
+                            minMaxValues[i][0], minMaxValues[i][1], minMaxValues[i][2]);
+            tPortrait.setFilterClass(ImageFilterTruePortrait.class);
+            tPortrait.setFilterType(FilterRepresentation.TYPE_TRUEPORTRAIT);
+            tPortrait.setTextId(textId[i]);
+            tPortrait.setOverlayId(overlayId[i]);
+            tPortrait.setOverlayOnly(true);
+            tPortrait.setSerializationName(serializationNames[i]);
+            tPortrait.setShowParameterValue(showParams[i]);
+            tPortrait.setEditorId(editorIDs[i]);
+            mTruePortrait.add(tPortrait);
+            addRepresentation(tPortrait);
+        }
+
+        mTruePortrait.add(getRepresentation(ImageFilterTruePortraitFusion.class));
+    }
+
+    public void addFilterPreset (Context context) {
+        FilterPresetSource fp = new FilterPresetSource(context);
+        ArrayList<SaveOption> ret = fp.getAllUserPresets();
+        if (ret == null) return;
+        for (int id = 0; id<ret.size(); id++){
+            FilterPresetRepresentation representation= new FilterPresetRepresentation (
+                    ret.get(id).name,ret.get(id)._id,id+1);
+            Uri filteredUri = Uri.parse(ret.get(id).Uri);
+            representation.setUri(filteredUri);
+            representation.setSerializationName("Custom");
+            mFilterPreset.add(representation);
+            ImagePreset preset = new ImagePreset();
+            preset.addFilter(representation);
+            addRepresentation(representation);
+        }
     }
 
     public void removeRepresentation(ArrayList<FilterRepresentation> list,
-                                          FilterRepresentation representation) {
+            FilterRepresentation representation) {
         for (int i = 0; i < list.size(); i++) {
             FilterRepresentation r = list.get(i);
             if (r.getFilterClass() == representation.getFilterClass()) {
@@ -359,5 +885,7 @@ public abstract class BaseFiltersManager implements FiltersManagerInterface {
         filterBorder.setResources(resources);
         ImageFilterFx filterFx = (ImageFilterFx) getFilter(ImageFilterFx.class);
         filterFx.setResources(resources);
+        ImageFilterPreset filterPreset = (ImageFilterPreset) getFilter(ImageFilterPreset.class);
+        filterPreset.setResources(resources);
     }
 }

@@ -37,6 +37,9 @@ public abstract class MediaItem extends MediaObject {
     public static final int IMAGE_ERROR = -1;
 
     public static final String MIME_TYPE_JPEG = "image/jpeg";
+    public static final String MIME_TYPE_HEIF = "image/heif";
+    public static final String MIME_TYPE_HEIC = "image/heic";
+    public static final String MIME_TYPE_GIF = "image/gif";
 
     private static final int BYTESBUFFE_POOL_SIZE = 4;
     private static final int BYTESBUFFER_SIZE = 200 * 1024;
@@ -55,6 +58,9 @@ public abstract class MediaItem extends MediaObject {
 
     public MediaItem(Path path, long version) {
         super(path, version);
+    }
+    public MediaItem(Path path) {
+        super(path);
     }
 
     public long getDateInMs() {
@@ -126,7 +132,7 @@ public abstract class MediaItem extends MediaObject {
     }
 
     public static void setThumbnailSizes(int size, int microSize) {
-        sThumbnailTargetSize = size;
+        sThumbnailTargetSize = Math.max(size, sThumbnailTargetSize);
         if (sMicrothumbnailTargetSize != microSize) {
             sMicrothumbnailTargetSize = microSize;
         }

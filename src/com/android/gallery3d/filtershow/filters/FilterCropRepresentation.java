@@ -20,7 +20,7 @@ import android.graphics.RectF;
 import android.util.JsonReader;
 import android.util.JsonWriter;
 
-import com.android.gallery3d.R;
+import org.codeaurora.gallery.R;
 import com.android.gallery3d.filtershow.editors.EditorCrop;
 
 import java.io.IOException;
@@ -65,6 +65,9 @@ public class FilterCropRepresentation extends FilterRepresentation {
             return false;
         }
         FilterCropRepresentation crop = (FilterCropRepresentation) rep;
+        if (crop.isNil()) {
+            return true;
+        }
         if (mCrop.bottom != crop.mCrop.bottom
             || mCrop.left != crop.mCrop.left
             || mCrop.right != crop.mCrop.right

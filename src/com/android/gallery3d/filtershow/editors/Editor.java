@@ -16,10 +16,11 @@
 
 package com.android.gallery3d.filtershow.editors;
 
+import java.util.ArrayList;
+import java.util.Collection;
+
 import android.content.Context;
 import android.content.res.Configuration;
-import android.util.AttributeSet;
-import android.util.Log;
 import android.view.LayoutInflater;
 import android.view.Menu;
 import android.view.MenuItem;
@@ -31,16 +32,15 @@ import android.widget.LinearLayout;
 import android.widget.PopupMenu;
 import android.widget.SeekBar;
 import android.widget.SeekBar.OnSeekBarChangeListener;
+import android.widget.TextView;
 
-import com.android.gallery3d.R;
+import org.codeaurora.gallery.R;
 import com.android.gallery3d.filtershow.controller.Control;
+import com.android.gallery3d.filtershow.filters.FilterBasicRepresentation;
 import com.android.gallery3d.filtershow.filters.FilterRepresentation;
 import com.android.gallery3d.filtershow.imageshow.ImageShow;
 import com.android.gallery3d.filtershow.imageshow.MasterImage;
 import com.android.gallery3d.filtershow.pipeline.ImagePreset;
-
-import java.util.ArrayList;
-import java.util.Collection;
 
 /**
  * Base class for Editors Must contain a mImageShow and a top level view
@@ -62,6 +62,9 @@ public class Editor implements OnSeekBarChangeListener, SwapButton.SwapButtonLis
     public static byte SHOW_VALUE_UNDEFINED = -1;
     public static byte SHOW_VALUE_OFF = 0;
     public static byte SHOW_VALUE_INT = 1;
+    private View mActionButton, mEditControl;
+    private TextView mBasicFilterText;
+    private TextView mBasicFilterValue;
 
     public static void hackFixStrings(Menu menu) {
         int count = menu.size();
@@ -72,7 +75,7 @@ public class Editor implements OnSeekBarChangeListener, SwapButton.SwapButtonLis
     }
 
     public String calculateUserMessage(Context context, String effectName, Object parameterValue) {
-        return effectName.toUpperCase() + " " + parameterValue;
+        return effectName + " " + parameterValue;
     }
 
     protected Editor(int id) {
@@ -91,13 +94,42 @@ public class Editor implements OnSeekBarChangeListener, SwapButton.SwapButtonLis
         return true;
     }
 
-    public void setUpEditorUI(View actionButton, View editControl,
+    public boolean showsActionBar() {
+        // ActionBar is not need if has seek bar in default.
+        // Subclasses should override if need.
+        return !showsSeekBar();
+    }
+
+    public boolean showsActionBarControls() {
+        return showsActionBar();
+    }
+
+    /*public void setUpEditorUI(View actionButton, View editControl,
                               Button editTitle, Button stateButton) {
         mEditTitle = editTitle;
         mFilterTitle = stateButton;
         mButton = editTitle;
         MasterImage.getImage().resetGeometryImages(false);
         setUtilityPanelUI(actionButton, editControl);
+    }*/
+
+    public void setUpEditorUI(View editControl, Button stateButton) {
+
+        mFilterTitle = stateButton;
+        MasterImage.getImage().resetGeometryImages(false);
+        mEditControl = editControl;
+        setEditPanelUI(editControl);
+    }
+
+    public void setEditorTitle(Button editTitle) {
+        mEditTitle = editTitle;
+        mButton = editTitle;
+    }
+
+    public void setBasicFilterUI(TextView textFilterName,
+            TextView textFilterValue) {
+        mBasicFilterText = textFilterName;
+        mBasicFilterValue = textFilterValue;
     }
 
     public boolean showsPopupIndicator() {
@@ -105,24 +137,23 @@ public class Editor implements OnSeekBarChangeListener, SwapButton.SwapButtonLis
     }
 
     /**
-     * @param actionButton the would be the area for menu etc
      * @param editControl this is the black area for sliders etc
      */
-    public void setUtilityPanelUI(View actionButton, View editControl) {
-
-        AttributeSet aset;
+    public void setEditPanelUI(View editControl) {
         Context context = editControl.getContext();
         LayoutInflater inflater =
                 (LayoutInflater) context.getSystemService(Context.LAYOUT_INFLATER_SERVICE);
-        LinearLayout lp = (LinearLayout) inflater.inflate(
+        View lp = inflater.inflate(
                 R.layout.filtershow_seekbar, (ViewGroup) editControl, true);
         mSeekBar = (SeekBar) lp.findViewById(R.id.primarySeekBar);
         mSeekBar.setOnSeekBarChangeListener(this);
         mSeekBar.setVisibility(View.GONE);
+        editControl.setVisibility(View.GONE);
         if (context.getResources().getConfiguration().orientation
                 == Configuration.ORIENTATION_PORTRAIT) {
             if (showsSeekBar()) {
-               mSeekBar.setVisibility(View.VISIBLE);
+                mSeekBar.setVisibility(View.VISIBLE);
+                editControl.setVisibility(View.VISIBLE);
             }
         }
 
@@ -257,6 +288,19 @@ public class Editor implements OnSeekBarChangeListener, SwapButton.SwapButtonLis
             s = mContext.getString(mLocalRepresentation.getTextId());
         }
         mButton.setText(calculateUserMessage(mContext, s, ""));
+        if (mLocalRepresentation instanceof FilterBasicRepresentation
+                && mBasicFilterText != null) {
+            mBasicFilterText.setText(s);
+            String text = calculateUserMessage(mContext, s, "");
+            String[] split = text.split("[+-]");
+            int length = split.length;
+            if (length == 2)
+                mBasicFilterValue.setText(split[1] != null ? split[1] : "");
+            mBasicFilterText.setVisibility(View.VISIBLE);
+            mBasicFilterValue.setVisibility(View.VISIBLE);
+            mButton.setVisibility(View.INVISIBLE);
+
+        }
     }
 
     /**
@@ -285,7 +329,7 @@ public class Editor implements OnSeekBarChangeListener, SwapButton.SwapButtonLis
 
     protected void setMenuIcon(boolean on) {
         mEditTitle.setCompoundDrawablesRelativeWithIntrinsicBounds(
-                0, 0, on ? R.drawable.filtershow_menu_marker_rtl : 0, 0);
+                0, 0, on ? R.drawable.spinner_triangle : 0, 0);
     }
 
     protected void createMenu(int[] strId, View button) {
@@ -322,9 +366,23 @@ public class Editor implements OnSeekBarChangeListener, SwapButton.SwapButtonLis
 
     }
 
+    public void attach() {
+        if (mImageShow != null) {
+            mImageShow.attach();
+        }
+    }
+
     public void detach() {
         if (mImageShow != null) {
             mImageShow.detach();
         }
+    }
+
+    public void resume() {
+
+    }
+
+    public void onPrepareOptionsMenu(Menu menu) {
+
     }
 }

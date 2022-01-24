@@ -20,7 +20,11 @@ import android.content.res.Resources;
 import android.graphics.Bitmap;
 import android.graphics.Rect;
 import android.net.Uri;
+
+import com.android.gallery3d.app.GalleryActivity;
+import com.android.gallery3d.app.Log;
 import com.android.gallery3d.filtershow.cache.ImageLoader;
+import com.android.gallery3d.filtershow.filters.FilterRepresentation;
 import com.android.gallery3d.filtershow.filters.FiltersManager;
 import com.android.gallery3d.filtershow.tools.SaveImage;
 
@@ -39,6 +43,7 @@ public class ImageSavingTask extends ProcessingTask {
         float sizeFactor;
         Bitmap previewImage;
         boolean exit;
+        long requsetId;
     }
 
     static class UpdateBitmap implements Update {
@@ -58,6 +63,7 @@ public class ImageSavingTask extends ProcessingTask {
     static class URIResult implements Result {
         Uri uri;
         boolean exit;
+        long requestId;
     }
 
     public ImageSavingTask(ProcessingService service) {
@@ -67,7 +73,7 @@ public class ImageSavingTask extends ProcessingTask {
     public void saveImage(Uri sourceUri, Uri selectedUri,
                           File destinationFile, ImagePreset preset,
                           Bitmap previewImage, boolean flatten,
-                          int quality, float sizeFactor, boolean exit) {
+                          int quality, float sizeFactor, boolean exit, long requestId) {
         SaveRequest request = new SaveRequest();
         request.sourceUri = sourceUri;
         request.selectedUri = selectedUri;
@@ -78,6 +84,7 @@ public class ImageSavingTask extends ProcessingTask {
         request.sizeFactor = sizeFactor;
         request.previewImage = previewImage;
         request.exit = exit;
+        request.requsetId = requestId;
         postRequest(request);
     }
 
@@ -116,25 +123,27 @@ public class ImageSavingTask extends ProcessingTask {
                 });
         Uri uri = saveImage.processAndSaveImage(preset, flatten,
                 request.quality, request.sizeFactor, request.exit);
+        if (uri != null) {
+            FilterRepresentation rep = preset.getFilterRepresentation(0);
+            if (rep != null) {
+                Log.d(GalleryActivity.QSST, "edited image saved successfully " + rep.getName());
+            }
+        }
         URIResult result = new URIResult();
         result.uri = uri;
         result.exit = request.exit;
+        result.requestId = request.requsetId;
         return result;
     }
 
     @Override
     public void onResult(Result message) {
         URIResult result = (URIResult) message;
-        mProcessingService.completeSaveImage(result.uri, result.exit);
+        mProcessingService.completeSaveImage(result.uri, result.requestId, result.exit, true);
     }
 
     @Override
     public void onUpdate(Update message) {
-        if (message instanceof UpdatePreviewSaved){
-            Uri uri = ((UpdatePreviewSaved) message).uri;
-            boolean exit = ((UpdatePreviewSaved) message).exit;
-            mProcessingService.completePreviewSaveImage(uri, exit);
-        }
         if (message instanceof UpdateBitmap) {
             Bitmap bitmap = ((UpdateBitmap) message).bitmap;
             mProcessingService.updateNotificationWithBitmap(bitmap);

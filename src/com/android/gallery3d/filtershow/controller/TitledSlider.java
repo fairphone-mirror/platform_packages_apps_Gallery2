@@ -25,7 +25,7 @@ import android.widget.SeekBar;
 import android.widget.SeekBar.OnSeekBarChangeListener;
 import android.widget.TextView;
 
-import com.android.gallery3d.R;
+import org.codeaurora.gallery.R;
 import com.android.gallery3d.filtershow.editors.Editor;
 
 public class TitledSlider implements Control {
@@ -88,7 +88,7 @@ public class TitledSlider implements Control {
     @Override
     public void updateUI() {
         if (mControlName != null && mParameter.getParameterName() != null) {
-            mControlName.setText(mParameter.getParameterName().toUpperCase());
+            mControlName.setText(mParameter.getParameterName());
         }
         if (mControlValue != null) {
             mControlValue.setText(

@@ -21,17 +21,14 @@ import android.content.res.Resources;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
 import android.graphics.Canvas;
-import android.graphics.Color;
-import android.graphics.LinearGradient;
 import android.graphics.Matrix;
 import android.graphics.Paint;
 import android.graphics.Rect;
 import android.graphics.RectF;
-import android.graphics.Shader;
 import android.graphics.Typeface;
 import android.util.AttributeSet;
 import android.view.View;
-import com.android.gallery3d.R;
+import org.codeaurora.gallery.R;
 
 public class IconView extends View {
 
@@ -44,6 +41,7 @@ public class IconView extends View {
     private int mMargin = 16;
     private int mOrientation = HORIZONTAL;
     private int mTextSize = 32;
+    private int mBottomRectHeight;
     private Rect mTextBounds = new Rect();
     private Bitmap mBitmap;
     private Rect mBitmapBounds;
@@ -69,9 +67,10 @@ public class IconView extends View {
     private void setup(Context context) {
         Resources res = getResources();
         mTextColor = res.getColor(R.color.filtershow_categoryview_text);
-        mBackgroundColor = res.getColor(R.color.filtershow_categoryview_background);
+        mBackgroundColor = res.getColor(android.R.color.transparent);
         mMargin = res.getDimensionPixelOffset(R.dimen.category_panel_margin);
         mTextSize = res.getDimensionPixelSize(R.dimen.category_panel_text_size);
+        mBottomRectHeight = res.getDimensionPixelOffset(R.dimen.category_panel_bottom_rect_height);
     }
 
     protected void computeTextPosition(String text) {
@@ -80,7 +79,7 @@ public class IconView extends View {
         }
         mPaint.setTextSize(mTextSize);
         if (getOrientation() == VERTICAL) {
-            text = text.toUpperCase();
+//            text = text.toUpperCase();
             // TODO: set this in xml
             mPaint.setTypeface(Typeface.DEFAULT_BOLD);
         }
@@ -108,8 +107,14 @@ public class IconView extends View {
             // justify to the left.
             x = mMargin;
         }
-        int y = canvas.getHeight() - 2*mMargin;
+        int y = canvas.getHeight() - mBottomRectHeight / 2 - mMargin / 2;
         canvas.drawText(text, x, y, mPaint);
+    }
+
+    private int getTextHeight(Paint paint){
+        paint.setTextSize(mTextSize);
+        Paint.FontMetrics fontMetrics = paint.getFontMetrics();
+        return (int)(Math.ceil(fontMetrics.descent - fontMetrics.ascent) + 2);
     }
 
     protected void drawOutlinedText(Canvas canvas, String text) {
@@ -121,6 +126,13 @@ public class IconView extends View {
         mPaint.setStyle(Paint.Style.FILL);
         mPaint.setStrokeWidth(1);
         drawText(canvas, text);
+    }
+
+    protected void drawBottomRect(Canvas canvas) {
+    }
+
+    public int getBottomRectHeight() {
+        return mBottomRectHeight;
     }
 
     public int getOrientation() {
@@ -178,13 +190,14 @@ public class IconView extends View {
 
     public void computeBitmapBounds() {
         if (mUseOnlyDrawable) {
-            mBitmapBounds = new Rect(mMargin/2, mMargin, getWidth() - mMargin/2,
-                    getHeight() - mTextSize - 2*mMargin);
+            mBitmapBounds = new Rect(mMargin / 2, mMargin, getWidth() - mMargin / 2,
+                    getHeight() - mTextSize - 2 * mMargin);
         } else {
             if (getOrientation() == VERTICAL && isHalfImage()) {
-                mBitmapBounds = new Rect(mMargin/2, mMargin, getWidth()/2, getHeight());
+                mBitmapBounds = new Rect(mMargin / 2, mMargin, getWidth() / 2, getHeight());
             } else {
-                mBitmapBounds = new Rect(mMargin/2, mMargin, getWidth() - mMargin/2, getHeight());
+                mBitmapBounds = new Rect(mMargin / 2, mMargin, getWidth() - mMargin / 2,
+                        getHeight() - mMargin);
             }
         }
     }
@@ -220,22 +233,7 @@ public class IconView extends View {
             canvas.drawBitmap(mBitmap, m, mPaint);
             canvas.restore();
         }
-
-        if (!mUseOnlyDrawable) {
-            int startColor = Color.argb(0, 0, 0, 0);
-            int endColor = Color.argb(200, 0, 0, 0);
-            float start = getHeight() - 2 * mMargin - 2 * mTextSize;
-            float end = getHeight();
-            Shader shader = new LinearGradient(0, start, 0, end, startColor,
-                    endColor, Shader.TileMode.CLAMP);
-            mPaint.setShader(shader);
-            float startGradient = 0;
-            if (getOrientation() == VERTICAL && isHalfImage()) {
-                startGradient = getWidth()/2;
-            }
-            canvas.drawRect(new RectF(startGradient, start, getWidth(), end), mPaint);
-            mPaint.setShader(null);
-        }
+        drawBottomRect(canvas);
         drawOutlinedText(canvas, getText());
     }
 }

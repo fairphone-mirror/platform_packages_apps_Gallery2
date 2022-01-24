@@ -20,7 +20,7 @@ import android.util.JsonReader;
 import android.util.JsonWriter;
 import android.util.Log;
 
-import com.android.gallery3d.R;
+import org.codeaurora.gallery.R;
 import com.android.gallery3d.filtershow.editors.EditorRotate;
 import com.android.gallery3d.filtershow.editors.ImageOnlyEditor;
 
@@ -103,6 +103,23 @@ public class FilterRotateRepresentation extends FilterRepresentation {
         }
     }
 
+    public void rotateCCW() {
+        switch(mRotation) {
+            case ZERO:
+                mRotation = Rotation.TWO_SEVENTY;
+                break;
+            case NINETY:
+                mRotation = Rotation.ZERO;
+                break;
+            case ONE_EIGHTY:
+                mRotation = Rotation.NINETY;
+                break;
+            case TWO_SEVENTY:
+                mRotation = Rotation.ONE_EIGHTY;
+                break;
+        }
+    }
+
     public void set(FilterRotateRepresentation r) {
         mRotation = r.mRotation;
     }
@@ -112,6 +129,10 @@ public class FilterRotateRepresentation extends FilterRepresentation {
             throw new IllegalArgumentException("Argument to setRotation is null");
         }
         mRotation = rotation;
+    }
+
+    public void resetRotation() {
+        mRotation = Rotation.ZERO;
     }
 
     @Override

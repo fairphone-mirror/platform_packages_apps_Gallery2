@@ -18,6 +18,7 @@ package com.android.gallery3d.filtershow.imageshow;
 
 import android.graphics.Bitmap;
 import android.graphics.Canvas;
+import android.graphics.Color;
 import android.graphics.Matrix;
 import android.graphics.Paint;
 import android.graphics.Rect;
@@ -237,7 +238,7 @@ public final class GeometryMathUtils {
         }
     }
 
-    private static int getRotationForOrientation(int orientation) {
+    public static int getRotationForOrientation(int orientation) {
         switch (orientation) {
             case ImageLoader.ORI_ROTATE_90:
                 return 90;
@@ -319,6 +320,7 @@ public final class GeometryMathUtils {
         BitmapCache bitmapCache = MasterImage.getImage().getBitmapCache();
         Bitmap temp = bitmapCache.getBitmap(frame.width(),
                 frame.height(), BitmapCache.UTIL_GEOMETRY);
+        temp.eraseColor(Color.TRANSPARENT);
         Canvas canvas = new Canvas(temp);
         Paint paint = new Paint();
         paint.setAntiAlias(true);
@@ -370,16 +372,41 @@ public final class GeometryMathUtils {
     }
 
     public static Matrix getOriginalToScreen(GeometryHolder holder, boolean rotate,
-            float originalWidth,
-            float originalHeight, float viewWidth, float viewHeight) {
+            float originalWidth, float originalHeight, float viewWidth, float viewHeight) {
+        return getOriginalToScreen(holder, null, rotate, originalWidth, originalHeight, viewWidth, viewHeight);
+    }
+
+    public static Matrix getOriginalToScreen(GeometryHolder holder, RectF outCrop,
+            boolean rotate, float originalWidth, float originalHeight,
+            float viewWidth, float viewHeight) {
+        RectF crop = new RectF();
+        Matrix m;
         int orientation = MasterImage.getImage().getZoomOrientation();
-        int rotation = getRotationForOrientation(orientation);
-        Rotation prev = holder.rotation;
-        rotation = (rotation + prev.value()) % 360;
-        holder.rotation = Rotation.fromValue(rotation);
-        Matrix m = getCropSelectionToScreenMatrix(null, holder, (int) originalWidth,
-                (int) originalHeight, (int) viewWidth, (int) viewHeight);
-        holder.rotation = prev;
+
+        if (orientation == ImageLoader.ORI_ROTATE_90 ||
+                orientation == ImageLoader.ORI_ROTATE_270 ||
+                orientation == ImageLoader.ORI_TRANSPOSE ||
+                orientation == ImageLoader.ORI_TRANSVERSE) {
+
+            crop = getTrueCropRect(holder, (int)originalHeight, (int)originalWidth);
+        } else {
+            crop = getTrueCropRect(holder, (int)originalWidth, (int)originalHeight);
+        }
+
+        float scale = scale(crop.width(), crop.height(), viewWidth, viewHeight);
+
+        m = getFullGeometryMatrix(holder, (int)originalWidth, (int)originalHeight);
+        if(orientation != ImageLoader.ORI_NORMAL) {
+            addOrientationToMatrix(m, (int)originalWidth, (int)originalHeight, orientation);
+        }
+
+        m.postScale(scale, scale);
+        GeometryMathUtils.scaleRect(crop, scale);
+        m.postTranslate(viewWidth / 2f - crop.centerX(), viewHeight / 2f - crop.centerY());
+        crop.offset(viewWidth / 2f - crop.centerX(), viewHeight / 2f - crop.centerY());
+        if(outCrop != null) {
+            outCrop.set(crop);
+        }
         return m;
     }
 
@@ -426,7 +453,7 @@ public final class GeometryMathUtils {
     }
 
     // Gives matrix for rotated, straightened, mirrored bitmap centered at 0,0.
-    private static Matrix getFullGeometryMatrix(GeometryHolder holder, int bitmapWidth,
+    public static Matrix getFullGeometryMatrix(GeometryHolder holder, int bitmapWidth,
             int bitmapHeight) {
         float centerX = bitmapWidth / 2f;
         float centerY = bitmapHeight / 2f;
@@ -446,12 +473,80 @@ public final class GeometryMathUtils {
             bw = bitmapHeight;
         }
         float scale = GeometryMathUtils.scale(bw, bh, viewWidth, viewHeight);
+        if (scale > 3.0f) {
+            scale = 3.0f;
+        }
         scale *= SHOW_SCALE;
         float s = Math.min(viewWidth / (float) bitmapWidth, viewHeight / (float) bitmapHeight);
         Matrix m = getFullGeometryMatrix(holder, bitmapWidth, bitmapHeight);
         m.postScale(scale, scale);
         m.postTranslate(viewWidth / 2f, viewHeight / 2f);
         return m;
+    }
+
+    public static Matrix getSegMatrix(GeometryHolder holder, int bitmapWidth,
+                                      int bitmapHeight, int viewWidth, int viewHeight
+            , int oldw, int oldh) {
+        int bh = bitmapHeight;
+        int bw = bitmapWidth;
+        if (GeometryMathUtils.needsDimensionSwap(holder.rotation)) {
+            bh = bitmapWidth;
+            bw = bitmapHeight;
+        }
+        float oldScale = GeometryMathUtils.scale(bw, bh, oldw, oldh);
+        if (oldScale > 3.0f) {
+            oldScale = 3.0f;
+        }
+        oldScale *= SHOW_SCALE;
+        float scale = GeometryMathUtils.scale(bw, bh, viewWidth, viewHeight);
+        if (scale > 3.0f) {
+            scale = 3.0f;
+        }
+        scale *= SHOW_SCALE;
+        Matrix m = new Matrix();
+        m.setTranslate(-oldw / 2f, -oldh / 2f);
+        m.postScale(scale / oldScale, scale / oldScale);
+        m.postTranslate(viewWidth / 2f, viewHeight / 2f);
+        return m;
+    }
+
+    public static Matrix getWatermarkMatrix(GeometryHolder holder, int bitmapWidth,
+                                            int bitmapHeight, int viewWidth, int viewHeight
+            , int oldw, int oldh) {
+        int bh = bitmapHeight;
+        int bw = bitmapWidth;
+        if (GeometryMathUtils.needsDimensionSwap(holder.rotation)) {
+            bh = bitmapWidth;
+            bw = bitmapHeight;
+        }
+        float scale = GeometryMathUtils.getWatermarkScale(holder,bw, bh, viewWidth, viewHeight, oldw, oldh);
+        Matrix m = new Matrix();
+        m.setTranslate(-oldw / 2f, -oldh / 2f);
+        m.postScale(scale, scale);
+        m.postTranslate(viewWidth / 2f, viewHeight / 2f);
+        return m;
+    }
+
+    public static float getWatermarkScale(GeometryHolder holder, int bitmapWidth,
+                                          int bitmapHeight, int viewWidth, int viewHeight,
+                                          int oldw, int oldh) {
+        int bh = bitmapHeight;
+        int bw = bitmapWidth;
+        if (GeometryMathUtils.needsDimensionSwap(holder.rotation)) {
+            bh = bitmapWidth;
+            bw = bitmapHeight;
+        }
+        float oldScale = GeometryMathUtils.scale(bw, bh, oldw, oldh);
+        if (oldScale > 3.0f) {
+            oldScale = 3.0f;
+        }
+        oldScale *= SHOW_SCALE;
+        float scale = GeometryMathUtils.scale(bw, bh, viewWidth, viewHeight);
+        if (scale > 3.0f) {
+            scale = 3.0f;
+        }
+        scale *= SHOW_SCALE;
+        return scale / oldScale;
     }
 
     public static RectF getTrueCropRect(GeometryHolder holder, int bitmapWidth, int bitmapHeight) {
@@ -486,5 +581,33 @@ public final class GeometryMathUtils {
         GeometryHolder holder = unpackGeometry(res);
         return getCropSelectionToScreenMatrix(outCrop, holder, bitmapWidth, bitmapHeight,
                 viewWidth, viewHeight);
+    }
+
+    public static void addOrientationToMatrix(Matrix matrix, int w, int h, int orientation) {
+        switch (orientation) {
+            case ImageLoader.ORI_ROTATE_90:
+                matrix.preRotate(90, w/2, h/2);
+                break;
+            case ImageLoader.ORI_ROTATE_180:
+                matrix.preRotate(180, w/2, h/2);
+                break;
+            case ImageLoader.ORI_ROTATE_270:
+                matrix.preRotate(270, w/2, h/2);
+                break;
+            case ImageLoader.ORI_FLIP_HOR:
+                matrix.preScale(-1, 1);
+                break;
+            case ImageLoader.ORI_FLIP_VERT:
+                matrix.preScale(1, -1);
+                break;
+            case ImageLoader.ORI_TRANSPOSE:
+                matrix.preScale(1, -1);
+                matrix.preRotate(90, w / 2f, h / 2f);
+                break;
+            case ImageLoader.ORI_TRANSVERSE:
+                matrix.preScale(1, -1);
+                matrix.preRotate(270, w / 2f, h / 2f);
+                break;
+        }
     }
 }

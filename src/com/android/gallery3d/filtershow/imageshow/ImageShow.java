@@ -16,6 +16,9 @@
 
 package com.android.gallery3d.filtershow.imageshow;
 
+import java.io.File;
+import java.util.ArrayList;
+
 import android.animation.Animator;
 import android.animation.ValueAnimator;
 import android.content.Context;
@@ -24,17 +27,16 @@ import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
 import android.graphics.BitmapShader;
 import android.graphics.Canvas;
-import android.graphics.Color;
 import android.graphics.Matrix;
 import android.graphics.Paint;
 import android.graphics.Point;
 import android.graphics.Rect;
 import android.graphics.RectF;
+import android.graphics.Region;
 import android.graphics.Shader;
 import android.graphics.drawable.NinePatchDrawable;
 import androidx.core.widget.EdgeEffectCompat;
 import android.util.AttributeSet;
-import android.util.Log;
 import android.view.GestureDetector;
 import android.view.GestureDetector.OnDoubleTapListener;
 import android.view.GestureDetector.OnGestureListener;
@@ -43,7 +45,7 @@ import android.view.ScaleGestureDetector;
 import android.view.View;
 import android.widget.LinearLayout;
 
-import com.android.gallery3d.R;
+import org.codeaurora.gallery.R;
 import com.android.gallery3d.filtershow.FilterShowActivity;
 import com.android.gallery3d.filtershow.filters.FilterMirrorRepresentation;
 import com.android.gallery3d.filtershow.filters.FilterRepresentation;
@@ -51,12 +53,9 @@ import com.android.gallery3d.filtershow.filters.ImageFilter;
 import com.android.gallery3d.filtershow.pipeline.ImagePreset;
 import com.android.gallery3d.filtershow.tools.SaveImage;
 
-import java.io.File;
-import java.util.ArrayList;
-
 public class ImageShow extends View implements OnGestureListener,
-        ScaleGestureDetector.OnScaleGestureListener,
-        OnDoubleTapListener {
+                                                ScaleGestureDetector.OnScaleGestureListener,
+                                                OnDoubleTapListener {
 
     private static final String LOGTAG = "ImageShow";
     private static final boolean ENABLE_ZOOMED_COMPARISON = false;
@@ -67,50 +66,44 @@ public class ImageShow extends View implements OnGestureListener,
 
     protected int mBackgroundColor;
 
-    private GestureDetector mGestureDetector = null;
-    private ScaleGestureDetector mScaleGestureDetector = null;
+    protected GestureDetector mGestureDetector = null;
+    protected ScaleGestureDetector mScaleGestureDetector = null;
 
+    private RectF mFusionBounds = new RectF();
     protected Rect mImageBounds = new Rect();
-    private boolean mOriginalDisabled = false;
     private boolean mTouchShowOriginal = false;
-    private long mTouchShowOriginalDate = 0;
-    private final long mTouchShowOriginalDelayMin = 200; // 200ms
-    private int mShowOriginalDirection = 0;
-    private static int UNVEIL_HORIZONTAL = 1;
-    private static int UNVEIL_VERTICAL = 2;
 
     private NinePatchDrawable mShadow = null;
     private Rect mShadowBounds = new Rect();
     private int mShadowMargin = 15; // not scaled, fixed in the asset
     private boolean mShadowDrawn = false;
 
-    private Point mTouchDown = new Point();
-    private Point mTouch = new Point();
-    private boolean mFinishedScalingOperation = false;
+    protected Point mTouchDown = new Point();
+    protected Point mTouch = new Point();
+    protected boolean mFinishedScalingOperation = false;
 
-    private int mOriginalTextMargin;
-    private int mOriginalTextSize;
-    private String mOriginalText;
     private boolean mZoomIn = false;
     Point mOriginalTranslation = new Point();
     float mOriginalScale;
     float mStartFocusX, mStartFocusY;
 
-    private EdgeEffectCompat mEdgeEffect = null;
-    private static final int EDGE_LEFT = 1;
-    private static final int EDGE_TOP = 2;
-    private static final int EDGE_RIGHT = 3;
-    private static final int EDGE_BOTTOM = 4;
-    private int mCurrentEdgeEffect = 0;
-    private int mEdgeSize = 100;
+    protected EdgeEffectCompat mEdgeEffect = null;
+    protected static final int EDGE_LEFT = 1;
+    protected static final int EDGE_TOP = 2;
+    protected static final int EDGE_RIGHT = 3;
+    protected static final int EDGE_BOTTOM = 4;
+    protected int mCurrentEdgeEffect = 0;
+    protected int mEdgeSize = 100;
 
-    private static final int mAnimationSnapDelay = 200;
-    private static final int mAnimationZoomDelay = 400;
-    private ValueAnimator mAnimatorScale = null;
-    private ValueAnimator mAnimatorTranslateX = null;
-    private ValueAnimator mAnimatorTranslateY = null;
+    protected static final int mAnimationSnapDelay = 200;
+    protected static final int mAnimationZoomDelay = 400;
+    protected ValueAnimator mAnimatorScale = null;
+    protected ValueAnimator mAnimatorTranslateX = null;
+    protected ValueAnimator mAnimatorTranslateY = null;
 
-    private enum InteractionMode {
+    protected boolean mAllowScaleAndTranslate = false;
+
+    protected enum InteractionMode {
         NONE,
         SCALE,
         MOVE
@@ -143,6 +136,10 @@ public class ImageShow extends View implements OnGestureListener,
         return MasterImage.getImage().hasModifications();
     }
 
+    public boolean hasFusionApplied() {
+        return MasterImage.getImage().hasFusionApplied();
+    }
+
     public void resetParameter() {
         // TODO: implement reset
     }
@@ -171,10 +168,7 @@ public class ImageShow extends View implements OnGestureListener,
         Resources res = context.getResources();
         mTextSize = res.getDimensionPixelSize(R.dimen.photoeditor_text_size);
         mTextPadding = res.getDimensionPixelSize(R.dimen.photoeditor_text_padding);
-        mOriginalTextMargin = res.getDimensionPixelSize(R.dimen.photoeditor_original_text_margin);
-        mOriginalTextSize = res.getDimensionPixelSize(R.dimen.photoeditor_original_text_size);
         mBackgroundColor = res.getColor(R.color.background_screen);
-        mOriginalText = res.getString(R.string.original_picture_text);
         mShadow = (NinePatchDrawable) res.getDrawable(R.drawable.geometry_shadow);
         setupGestureDetector(context);
         mActivity = (FilterShowActivity) context;
@@ -263,33 +257,47 @@ public class ImageShow extends View implements OnGestureListener,
         MasterImage img = MasterImage.getImage();
         // Hide the loading indicator as needed
         if (mActivity.isLoadingVisible() && getFilteredImage() != null) {
-            if ((img.getLoadedPreset() == null)
-                    || (img.getLoadedPreset() != null
-                    && img.getLoadedPreset().equals(img.getCurrentPreset()))) {
-                mActivity.stopLoadingIndicator();
-            } else if (img.getLoadedPreset() != null) {
+            if (img.getLoadedPreset() != null
+                    && !img.getLoadedPreset().equals(img.getCurrentPreset())) {
                 return;
             }
-            mActivity.stopLoadingIndicator();
+        }
+
+        Bitmap fusionUnderlay = MasterImage.getImage().getFusionUnderlay();
+        if(fusionUnderlay != null) {
+            float canvWidth = canvas.getWidth();
+            float canvHeight = canvas.getHeight();
+            float width, height;
+            float underlayAspect = (float)fusionUnderlay.getWidth() / (float)fusionUnderlay.getHeight();
+
+            if(canvHeight * underlayAspect > canvWidth) {
+                // width is constraint
+                width = canvWidth;
+                height = canvWidth / underlayAspect;
+            } else {
+                // height is constraint
+                height = canvHeight;
+                width = canvHeight * underlayAspect;
+            }
+
+            // center in canvas
+            mFusionBounds.top = (canvHeight - height)/2;
+            mFusionBounds.bottom = mFusionBounds.top + height;
+            mFusionBounds.left = (canvWidth - width)/2;
+            mFusionBounds.right = mFusionBounds.left + width;
+
+            canvas.drawBitmap(fusionUnderlay, null, mFusionBounds, null);
+            canvas.clipRect(mFusionBounds);
+            MasterImage.getImage().setFusionBounds(canvas, mFusionBounds);
         }
 
         canvas.save();
 
         mShadowDrawn = false;
 
-        Bitmap highresPreview = MasterImage.getImage().getHighresImage();
-        Bitmap fullHighres = MasterImage.getImage().getPartialImage();
-
-        boolean isDoingNewLookAnimation = MasterImage.getImage().onGoingNewLookAnimation();
-
-        if (highresPreview == null || isDoingNewLookAnimation) {
-            drawImageAndAnimate(canvas, getFilteredImage());
-        } else {
-            drawImageAndAnimate(canvas, highresPreview);
+        if (!drawCompareImage(canvas, MasterImage.getImage().getOriginalBitmapLarge())) {
+            drawImageAndAnimate(canvas, getImageToDraw());
         }
-
-        drawHighresImage(canvas, fullHighres);
-        drawCompareImage(canvas, getGeometryOnlyImage());
 
         canvas.restore();
 
@@ -315,6 +323,17 @@ public class ImageShow extends View implements OnGestureListener,
             invalidate();
         } else {
             mCurrentEdgeEffect = 0;
+        }
+    }
+
+    protected Bitmap getImageToDraw() {
+        Bitmap highresPreview = MasterImage.getImage().getHighresImage();
+        boolean isDoingNewLookAnimation = MasterImage.getImage().onGoingNewLookAnimation();
+
+        if (highresPreview == null || isDoingNewLookAnimation) {
+            return getFilteredImage();
+        } else {
+            return highresPreview;
         }
     }
 
@@ -349,8 +368,7 @@ public class ImageShow extends View implements OnGestureListener,
         return MasterImage.getImage().getFilteredImage();
     }
 
-    public void drawImageAndAnimate(Canvas canvas,
-                                    Bitmap image) {
+    public void drawImageAndAnimate(Canvas canvas, Bitmap image) {
         if (image == null) {
             return;
         }
@@ -365,6 +383,8 @@ public class ImageShow extends View implements OnGestureListener,
         RectF d = new RectF(0, 0, image.getWidth(), image.getHeight());
         m.mapRect(d);
         d.roundOut(mImageBounds);
+
+        master.setImageBounds(canvas, mImageBounds);
 
         boolean showAnimatedImage = master.onGoingNewLookAnimation();
         if (!showAnimatedImage && mDidStartAnimation) {
@@ -477,12 +497,20 @@ public class ImageShow extends View implements OnGestureListener,
 
             if (needsToDrawImage) {
                 drawShadow(canvas, previousBounds); // as needed
+
+                if(hasFusionApplied() || this instanceof ImageFusion) {
+                    previousImage.setHasAlpha(true);
+                }
                 canvas.drawBitmap(previousImage, mp, mPaint);
             }
 
             canvas.restore();
         } else {
             drawShadow(canvas, mImageBounds); // as needed
+
+            if(hasFusionApplied() || this instanceof ImageFusion) {
+                image.setHasAlpha(true);
+            }
             canvas.drawBitmap(image, m, mPaint);
         }
 
@@ -504,7 +532,7 @@ public class ImageShow extends View implements OnGestureListener,
     }
 
     private void drawShadow(Canvas canvas, Rect d) {
-        if (!mShadowDrawn) {
+        if (!mShadowDrawn && !hasFusionApplied() && !(this instanceof ImageFusion)) {
             mShadowBounds.set(d.left - mShadowMargin, d.top - mShadowMargin,
                     d.right + mShadowMargin, d.bottom + mShadowMargin);
             mShadow.setBounds(mShadowBounds);
@@ -513,78 +541,18 @@ public class ImageShow extends View implements OnGestureListener,
         }
     }
 
-    public void drawCompareImage(Canvas canvas, Bitmap image) {
+    public boolean drawCompareImage(Canvas canvas, Bitmap image) {
         MasterImage master = MasterImage.getImage();
         boolean showsOriginal = master.showsOriginal();
         if (!showsOriginal && !mTouchShowOriginal)
-            return;
+            return false;
         canvas.save();
         if (image != null) {
-            if (mShowOriginalDirection == 0) {
-                if (Math.abs(mTouch.y - mTouchDown.y) > Math.abs(mTouch.x - mTouchDown.x)) {
-                    mShowOriginalDirection = UNVEIL_VERTICAL;
-                } else {
-                    mShowOriginalDirection = UNVEIL_HORIZONTAL;
-                }
-            }
-
-            int px = 0;
-            int py = 0;
-            if (mShowOriginalDirection == UNVEIL_VERTICAL) {
-                px = mImageBounds.width();
-                py = mTouch.y - mImageBounds.top;
-            } else {
-                px = mTouch.x - mImageBounds.left;
-                py = mImageBounds.height();
-                if (showsOriginal) {
-                    px = mImageBounds.width();
-                }
-            }
-
-            Rect d = new Rect(mImageBounds.left, mImageBounds.top,
-                    mImageBounds.left + px, mImageBounds.top + py);
-            if (mShowOriginalDirection == UNVEIL_HORIZONTAL) {
-                if (mTouchDown.x - mTouch.x > 0) {
-                    d.set(mImageBounds.left + px, mImageBounds.top,
-                            mImageBounds.right, mImageBounds.top + py);
-                }
-            } else {
-                if (mTouchDown.y - mTouch.y > 0) {
-                    d.set(mImageBounds.left, mImageBounds.top + py,
-                            mImageBounds.left + px, mImageBounds.bottom);
-                }
-            }
-            canvas.clipRect(d);
             Matrix m = master.computeImageToScreen(image, 0, false);
             canvas.drawBitmap(image, m, mPaint);
-            Paint paint = new Paint();
-            paint.setColor(Color.BLACK);
-            paint.setStrokeWidth(3);
-
-            if (mShowOriginalDirection == UNVEIL_VERTICAL) {
-                canvas.drawLine(mImageBounds.left, mTouch.y,
-                        mImageBounds.right, mTouch.y, paint);
-            } else {
-                canvas.drawLine(mTouch.x, mImageBounds.top,
-                        mTouch.x, mImageBounds.bottom, paint);
-            }
-
-            Rect bounds = new Rect();
-            paint.setAntiAlias(true);
-            paint.setTextSize(mOriginalTextSize);
-            paint.getTextBounds(mOriginalText, 0, mOriginalText.length(), bounds);
-            paint.setColor(Color.BLACK);
-            paint.setStyle(Paint.Style.STROKE);
-            paint.setStrokeWidth(3);
-            canvas.drawText(mOriginalText, mImageBounds.left + mOriginalTextMargin,
-                    mImageBounds.top + bounds.height() + mOriginalTextMargin, paint);
-            paint.setStyle(Paint.Style.FILL);
-            paint.setStrokeWidth(1);
-            paint.setColor(Color.WHITE);
-            canvas.drawText(mOriginalText, mImageBounds.left + mOriginalTextMargin,
-                    mImageBounds.top + bounds.height() + mOriginalTextMargin, paint);
         }
         canvas.restore();
+        return true;
     }
 
     public void bindAsImageLoadListener() {
@@ -614,9 +582,12 @@ public class ImageShow extends View implements OnGestureListener,
         int action = event.getAction();
         action = action & MotionEvent.ACTION_MASK;
 
-        mGestureDetector.onTouchEvent(event);
+        if(!hasFusionApplied() || mAllowScaleAndTranslate)
+            mGestureDetector.onTouchEvent(event);
         boolean scaleInProgress = scaleInProgress();
-        mScaleGestureDetector.onTouchEvent(event);
+        if(!hasFusionApplied() || mAllowScaleAndTranslate)
+            mScaleGestureDetector.onTouchEvent(event);
+
         if (mInteractionMode == InteractionMode.SCALE) {
             return true;
         }
@@ -632,8 +603,6 @@ public class ImageShow extends View implements OnGestureListener,
             mInteractionMode = InteractionMode.MOVE;
             mTouchDown.x = ex;
             mTouchDown.y = ey;
-            mTouchShowOriginalDate = System.currentTimeMillis();
-            mShowOriginalDirection = 0;
             MasterImage.getImage().setOriginalTranslation(MasterImage.getImage().getTranslation());
         }
 
@@ -642,7 +611,8 @@ public class ImageShow extends View implements OnGestureListener,
             mTouch.y = ey;
 
             float scaleFactor = MasterImage.getImage().getScaleFactor();
-            if (scaleFactor > 1 && (!ENABLE_ZOOMED_COMPARISON || event.getPointerCount() == 2)) {
+            if ((scaleFactor > 1 && (!ENABLE_ZOOMED_COMPARISON || event.getPointerCount() == 2) && !hasFusionApplied())
+                    || mAllowScaleAndTranslate) {
                 float translateX = (mTouch.x - mTouchDown.x) / scaleFactor;
                 float translateY = (mTouch.y - mTouchDown.y) / scaleFactor;
                 Point originalTranslation = MasterImage.getImage().getOriginalTranslation();
@@ -650,12 +620,6 @@ public class ImageShow extends View implements OnGestureListener,
                 translation.x = (int) (originalTranslation.x + translateX);
                 translation.y = (int) (originalTranslation.y + translateY);
                 MasterImage.getImage().setTranslation(translation);
-                mTouchShowOriginal = false;
-            } else if (enableComparison() && !mOriginalDisabled
-                    && (System.currentTimeMillis() - mTouchShowOriginalDate
-                            > mTouchShowOriginalDelayMin)
-                    && event.getPointerCount() == 1) {
-                mTouchShowOriginal = true;
             }
         }
 
@@ -663,12 +627,12 @@ public class ImageShow extends View implements OnGestureListener,
                 || action == MotionEvent.ACTION_CANCEL
                 || action == MotionEvent.ACTION_OUTSIDE) {
             mInteractionMode = InteractionMode.NONE;
-            mTouchShowOriginal = false;
             mTouchDown.x = 0;
             mTouchDown.y = 0;
             mTouch.x = 0;
             mTouch.y = 0;
-            if (MasterImage.getImage().getScaleFactor() <= 1) {
+            if (!(mAllowScaleAndTranslate || hasFusionApplied()) &&
+                    MasterImage.getImage().getScaleFactor() <= 1) {
                 MasterImage.getImage().setScaleFactor(1);
                 MasterImage.getImage().resetTranslation();
             }
@@ -684,7 +648,7 @@ public class ImageShow extends View implements OnGestureListener,
     }
 
     private void startAnimTranslation(int fromX, int toX,
-                                      int fromY, int toY, int delay) {
+            int fromY, int toY, int delay) {
         if (fromX == toX && fromY == toY) {
             return;
         }
@@ -729,8 +693,8 @@ public class ImageShow extends View implements OnGestureListener,
 
         if (x != translation.x || y != translation.y) {
             startAnimTranslation(x, translation.x,
-                                 y, translation.y,
-                                 mAnimationSnapDelay);
+                    y, translation.y,
+                    mAnimationSnapDelay);
         }
     }
 
@@ -740,6 +704,9 @@ public class ImageShow extends View implements OnGestureListener,
 
     @Override
     public boolean onDoubleTap(MotionEvent arg0) {
+        if(hasFusionApplied())
+            return true;
+
         mZoomIn = !mZoomIn;
         float scale = 1.0f;
         final float x = arg0.getX();
@@ -754,7 +721,7 @@ public class ImageShow extends View implements OnGestureListener,
             mAnimatorScale = ValueAnimator.ofFloat(
                     MasterImage.getImage().getScaleFactor(),
                     scale
-            );
+                    );
             float translateX = (getWidth() / 2 - x);
             float translateY = (getHeight() / 2 - y);
             Point translation = MasterImage.getImage().getTranslation();
@@ -770,8 +737,8 @@ public class ImageShow extends View implements OnGestureListener,
             constrainTranslation(translation, scale);
 
             startAnimTranslation(startTranslateX, translation.x,
-                                 startTranslateY, translation.y,
-                                 mAnimationZoomDelay);
+                    startTranslateY, translation.y,
+                    mAnimationZoomDelay);
             mAnimatorScale.setDuration(mAnimationZoomDelay);
             mAnimatorScale.addUpdateListener(new ValueAnimator.AnimatorUpdateListener() {
                 @Override
@@ -807,15 +774,18 @@ public class ImageShow extends View implements OnGestureListener,
         return true;
     }
 
-    private void constrainTranslation(Point translation, float scale) {
+    protected void constrainTranslation(Point translation, float scale) {
         int currentEdgeEffect = 0;
-        if (scale <= 1) {
+        if (mAllowScaleAndTranslate || scale <= 1) {
             mCurrentEdgeEffect = 0;
             mEdgeEffect.finish();
             return;
         }
 
         Matrix originalToScreen = MasterImage.getImage().originalImageToScreen();
+        if (originalToScreen == null) {
+            return;//if the bitmap loading task is not complete, don't response to touch event
+        }
         Rect originalBounds = MasterImage.getImage().getOriginalBounds();
         RectF screenPos = new RectF(originalBounds);
         originalToScreen.mapRect(screenPos);
@@ -929,9 +899,11 @@ public class ImageShow extends View implements OnGestureListener,
         if (scaleFactor > MasterImage.getImage().getMaxScaleFactor()) {
             scaleFactor = MasterImage.getImage().getMaxScaleFactor();
         }
-        if (scaleFactor < 1.0f) {
+
+        if (!mAllowScaleAndTranslate && scaleFactor < 1.0f) {
             scaleFactor = 1.0f;
         }
+
         MasterImage.getImage().setScaleFactor(scaleFactor);
         scaleFactor = img.getScaleFactor();
         float focusx = detector.getFocusX();
@@ -961,7 +933,8 @@ public class ImageShow extends View implements OnGestureListener,
     @Override
     public void onScaleEnd(ScaleGestureDetector detector) {
         mInteractionMode = InteractionMode.NONE;
-        if (MasterImage.getImage().getScaleFactor() < 1) {
+        if (!mAllowScaleAndTranslate &&
+                MasterImage.getImage().getScaleFactor() < 1) {
             MasterImage.getImage().setScaleFactor(1);
             invalidate();
         }
@@ -973,6 +946,33 @@ public class ImageShow extends View implements OnGestureListener,
             return true;
         }
         return false;
+    }
+
+    public void scaleImage(boolean isScaled, Context context) {
+        float scale = 1.0f;
+        Bitmap bitmap = MasterImage.getImage().getOriginalBitmapLarge();
+        if(bitmap == null)
+            return;
+        int bitmapWidth = bitmap.getWidth();
+        int bitmapheight = bitmap.getHeight();
+
+//        int width = MasterImage.getImage().getOriginalBounds().width();
+//        int height = MasterImage.getImage().getOriginalBounds().height();
+        int width = getWidth();
+        int height = getHeight();
+        int scaledWidth = context.getResources().getDimensionPixelSize(R.dimen.scaled_image_width);
+        int scaledHeight = context.getResources().getDimensionPixelSize(R.dimen.scaled_image_height);
+        if (isScaled) {
+          scale = (float) scaledHeight / height  ;
+        }
+        MasterImage.getImage().setScaleFactor(scale);
+
+        invalidate();
+    }
+
+    public void toggleComparisonButtonVisibility()
+    {
+       mActivity.toggleComparisonButtonVisibility();
     }
 
 }

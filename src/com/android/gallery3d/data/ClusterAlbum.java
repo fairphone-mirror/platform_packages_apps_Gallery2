@@ -17,6 +17,7 @@
 package com.android.gallery3d.data;
 
 import java.util.ArrayList;
+import com.android.gallery3d.util.GalleryUtils;
 
 public class ClusterAlbum extends MediaSet implements ContentListener {
     @SuppressWarnings("unused")
@@ -26,13 +27,22 @@ public class ClusterAlbum extends MediaSet implements ContentListener {
     private DataManager mDataManager;
     private MediaSet mClusterAlbumSet;
     private MediaItem mCover;
+    private final int INVALID_COUNT = -1;
+    private int mImageCount = INVALID_COUNT;
+    private int mVideoCount = INVALID_COUNT;
+    private int mKind = -1;
+
+
+    private TimeLineTitleMediaItem mTimelineTitleMediaItem;
 
     public ClusterAlbum(Path path, DataManager dataManager,
-            MediaSet clusterAlbumSet) {
+            MediaSet clusterAlbumSet, int kind) {
         super(path, nextVersionNumber());
         mDataManager = dataManager;
         mClusterAlbumSet = clusterAlbumSet;
         mClusterAlbumSet.addContentListener(this);
+        mKind = kind;
+        mTimelineTitleMediaItem = new TimeLineTitleMediaItem(path);
     }
 
     public void setCoverMediaItem(MediaItem cover) {
@@ -48,12 +58,16 @@ public class ClusterAlbum extends MediaSet implements ContentListener {
         mPaths = paths;
     }
 
-    ArrayList<Path> getMediaItems() {
+    public ArrayList<Path> getMediaItems() {
         return mPaths;
     }
 
     public void setName(String name) {
         mName = name;
+        mTimelineTitleMediaItem.setTitle(name);
+        /*if (mKind == ClusterSource.CLUSTER_ALBUMSET_TIME) {
+            mTimelineTitleMediaItem = new TimeLineTitleMediaItem(name);
+        }*/
     }
 
     @Override
@@ -63,18 +77,69 @@ public class ClusterAlbum extends MediaSet implements ContentListener {
 
     @Override
     public int getMediaItemCount() {
+        if (MediaSet.isShowAlbumsetTimeTitle()) {
+            return mPaths.size()+1;
+        }
         return mPaths.size();
     }
 
     @Override
+    public int getSelectableItemCount() {
+        return mPaths.size();
+    }
+
+    public void setImageItemCount(int count) {
+        mImageCount = count;
+        if (mTimelineTitleMediaItem != null && MediaSet.isShowAlbumsetTimeTitle()) {
+            mTimelineTitleMediaItem.setImageCount(count);
+        }
+    }
+
+    public void setVideoItemCount(int count) {
+        mVideoCount = count;
+        if (mTimelineTitleMediaItem != null && MediaSet.isShowAlbumsetTimeTitle()) {
+            mTimelineTitleMediaItem.setVideoCount(count);
+        }
+    }
+
+    private void updateItemCounts() {
+        setImageItemCount(mImageCount);
+        setVideoItemCount(mVideoCount);
+    }
+
+    @Override
     public ArrayList<MediaItem> getMediaItem(int start, int count) {
-        return getMediaItemFromPath(mPaths, start, count, mDataManager);
+        //return getMediaItemFromPath(mPaths, start, count, mDataManager);
+        updateItemCounts();
+        if (MediaSet.isShowAlbumsetTimeTitle()) {
+            if (mPaths.size() <= 0) return null;
+            if (start == 0) {
+                ArrayList<MediaItem> mediaItemList = new ArrayList<MediaItem>();
+                mediaItemList.addAll(getMediaItemFromPath(mPaths, start, count - 1, mDataManager));
+                mediaItemList.add(0, mTimelineTitleMediaItem);
+                return mediaItemList;
+            } else {
+                return getMediaItemFromPath(mPaths, start - 1, count, mDataManager);
+            }
+        } else {
+            return getMediaItemFromPath(mPaths, start, count, mDataManager);
+        }
+    }
+
+    @Override
+    public int getImageItemCount() {
+        return mImageCount;
+    }
+
+    @Override
+    public int getVideoItemCount() {
+        return mVideoCount;
     }
 
     public static ArrayList<MediaItem> getMediaItemFromPath(
             ArrayList<Path> paths, int start, int count,
             DataManager dataManager) {
-        if (start >= paths.size()) {
+        if (start >= paths.size() || start < 0) {
             return new ArrayList<MediaItem>();
         }
         int end = Math.min(start + count, paths.size());
@@ -89,7 +154,9 @@ public class ClusterAlbum extends MediaSet implements ContentListener {
         dataManager.mapMediaItems(subset, consumer, 0);
         ArrayList<MediaItem> result = new ArrayList<MediaItem>(end - start);
         for (int i = 0; i < buf.length; i++) {
-            result.add(buf[i]);
+            if(buf[i] != null) {
+                result.add(buf[i]);
+            }
         }
         return result;
     }
@@ -102,12 +169,33 @@ public class ClusterAlbum extends MediaSet implements ContentListener {
 
     @Override
     public int getTotalMediaItemCount() {
+        if (MediaSet.isShowAlbumsetTimeTitle()) {
+            return mPaths.size()+1;
+        }
         return mPaths.size();
     }
 
     @Override
+    public int getMediaType() {
+        // return correct type of Timeline Title.
+        if (MediaSet.isShowAlbumsetTimeTitle()) {
+            return MEDIA_TYPE_TIMELINE_TITLE;
+        }
+        return super.getMediaType();
+    }
+
+    @Override
+    public boolean isLoading() {
+        return mClusterAlbumSet.isLoading();
+    }
+
+    @Override
     public long reload() {
-        if (mClusterAlbumSet.reload() > mDataVersion) {
+        long version = mClusterAlbumSet.reload();
+        if (version == INVALID_DATA_VERSION) {
+            return INVALID_DATA_VERSION;
+        }
+        if (version > mDataVersion) {
             mDataVersion = nextVersionNumber();
         }
         return mDataVersion;
@@ -120,11 +208,16 @@ public class ClusterAlbum extends MediaSet implements ContentListener {
 
     @Override
     public int getSupportedOperations() {
+        // Timeline title item doesn't support anything, just its sub objects supported.
+        if (MediaSet.isShowAlbumsetTimeTitle()) {
+            return 0;
+        }
         return SUPPORT_SHARE | SUPPORT_DELETE | SUPPORT_INFO;
     }
 
     @Override
     public void delete() {
+        if ((getSupportedOperations() & MediaObject.SUPPORT_DELETE) == 0) return;
         ItemConsumer consumer = new ItemConsumer() {
             @Override
             public void consume(int index, MediaItem item) {
@@ -140,4 +233,9 @@ public class ClusterAlbum extends MediaSet implements ContentListener {
     public boolean isLeafAlbum() {
         return true;
     }
+
+    public TimeLineTitleMediaItem getTimelineTitle() {
+        return mTimelineTitleMediaItem;
+    }
+
 }
