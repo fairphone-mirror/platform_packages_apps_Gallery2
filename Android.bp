@@ -18,6 +18,7 @@ android_app {
         "android-support-v7-recyclerview",
         "androidx.recyclerview_recyclerview",
         "vendor.qti.hardware.c2pa-V1-java-class",
+        "androidx.exifinterface_exifinterface",
     ],
 
     srcs: [
@@ -44,6 +45,7 @@ android_app {
         "libjni_eglfence",
         "libjni_filtershow_filters",
         "libjni_jpegstream",
+        "libjni_c2pautil",
     ],
 
     optimize: {
